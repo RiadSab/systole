@@ -33,6 +33,7 @@ contract BloodLedger {
     enum Status {
         None,
         Available,
+        InTransit,
         Transfused,
         Discarded
     }
@@ -53,7 +54,9 @@ contract BloodLedger {
         Status status;
         Component component;
         BloodGroup bloodGroup;
+        /// @dev While a unit is in transit the sender stays its holder until the recipient signs for it.
         address holder;
+        address recipient;
         uint64 collectedAt;
         uint64 expiresAt;
     }
@@ -73,7 +76,9 @@ contract BloodLedger {
         uint64 expiresAt,
         uint64 at
     );
-    event Transferred(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at);
+    event Dispatched(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at);
+    event Received(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at);
+    event Rejected(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at);
     event Transfused(bytes32 indexed unitId, address indexed hospital, uint64 at);
     event Discarded(bytes32 indexed unitId, address indexed holder, DiscardReason reason, uint64 at);
 
@@ -91,6 +96,8 @@ contract BloodLedger {
     error InvalidExpiry();
     error UnknownRecipient(address to);
     error SelfTransfer();
+    error NotInTransit(bytes32 unitId, Status status);
+    error NotRecipient(bytes32 unitId, address caller);
 
     modifier onlyAuthority() {
         if (msg.sender != authority) revert NotAuthority();
@@ -135,21 +142,46 @@ contract BloodLedger {
             component: component,
             bloodGroup: bloodGroup,
             holder: msg.sender,
+            recipient: address(0),
             collectedAt: uint64(block.timestamp),
             expiresAt: expiresAt
         });
         emit Collected(unitId, msg.sender, component, bloodGroup, expiresAt, uint64(block.timestamp));
     }
 
-    /// @notice The current holder hands a unit to another registered institution.
-    function transfer(bytes32 unitId, address to) external {
+    /// @notice The holder ships a unit to another registered institution. The sender stays
+    ///         responsible for it until the recipient confirms receipt or rejects it.
+    function dispatch(bytes32 unitId, address to) external {
         Unit storage unit = _heldAvailable(unitId);
         if (block.timestamp >= unit.expiresAt) revert UnitExpired(unitId);
         if (_institutions[to].role == Role.None) revert UnknownRecipient(to);
         if (to == msg.sender) revert SelfTransfer();
 
-        unit.holder = to;
-        emit Transferred(unitId, msg.sender, to, uint64(block.timestamp));
+        unit.status = Status.InTransit;
+        unit.recipient = to;
+        emit Dispatched(unitId, msg.sender, to, uint64(block.timestamp));
+    }
+
+    /// @notice The recipient signs for a unit and becomes its holder. Allowed after expiry,
+    ///         so that an expired unit can still be taken in and discarded on the record.
+    function confirmReceipt(bytes32 unitId) external {
+        Unit storage unit = _addressedToCaller(unitId);
+        address from = unit.holder;
+
+        unit.status = Status.Available;
+        unit.holder = msg.sender;
+        unit.recipient = address(0);
+        emit Received(unitId, from, msg.sender, uint64(block.timestamp));
+    }
+
+    /// @notice The recipient refuses a unit (for example, a broken cold chain). It goes back
+    ///         to the sender's stock, and the sender has to record what happens to it next.
+    function rejectDelivery(bytes32 unitId) external {
+        Unit storage unit = _addressedToCaller(unitId);
+
+        unit.status = Status.Available;
+        unit.recipient = address(0);
+        emit Rejected(unitId, unit.holder, msg.sender, uint64(block.timestamp));
     }
 
     /// @notice The hospital holding a unit records that it was given to a patient.
@@ -179,5 +211,12 @@ contract BloodLedger {
         if (u.status == Status.None) revert UnknownUnit(unitId);
         if (u.holder != msg.sender) revert NotHolder(unitId, msg.sender);
         if (u.status != Status.Available) revert NotAvailable(unitId, u.status);
+    }
+
+    function _addressedToCaller(bytes32 unitId) private view returns (Unit storage u) {
+        u = _units[unitId];
+        if (u.status == Status.None) revert UnknownUnit(unitId);
+        if (u.status != Status.InTransit) revert NotInTransit(unitId, u.status);
+        if (u.recipient != msg.sender) revert NotRecipient(unitId, msg.sender);
     }
 }

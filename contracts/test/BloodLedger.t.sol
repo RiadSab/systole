@@ -40,7 +40,9 @@ contract BloodLedgerTest is Test {
     function _collectAndSend(bytes32 id, address to) internal {
         _collect(id);
         vm.prank(centre);
-        ledger.transfer(id, to);
+        ledger.dispatch(id, to);
+        vm.prank(to);
+        ledger.confirmReceipt(id);
     }
 
     // ------------------------------------------------------------ registry
@@ -131,57 +133,63 @@ contract BloodLedgerTest is Test {
         );
     }
 
-    // ------------------------------------------------------------ transfer
+    // ------------------------------------------------------------ dispatch
 
-    function test_TransferMovesHolder() public {
+    function test_DispatchKeepsSenderAsHolder() public {
         _collect(UNIT);
         vm.expectEmit(address(ledger));
-        emit BloodLedger.Transferred(UNIT, centre, hospital, uint64(block.timestamp));
+        emit BloodLedger.Dispatched(UNIT, centre, hospital, uint64(block.timestamp));
         vm.prank(centre);
-        ledger.transfer(UNIT, hospital);
-        assertEq(ledger.getUnit(UNIT).holder, hospital);
+        ledger.dispatch(UNIT, hospital);
+
+        BloodLedger.Unit memory u = ledger.getUnit(UNIT);
+        assertEq(uint8(u.status), uint8(BloodLedger.Status.InTransit));
+        assertEq(u.holder, centre);
+        assertEq(u.recipient, hospital);
     }
 
     function test_HospitalCanForwardToAnotherHospital() public {
         _collectAndSend(UNIT, hospital);
         vm.prank(hospital);
-        ledger.transfer(UNIT, clinic);
+        ledger.dispatch(UNIT, clinic);
+        vm.prank(clinic);
+        ledger.confirmReceipt(UNIT);
         assertEq(ledger.getUnit(UNIT).holder, clinic);
     }
 
-    function test_RevertWhen_NonHolderTransfers() public {
+    function test_RevertWhen_NonHolderDispatches() public {
         _collectAndSend(UNIT, hospital);
         vm.prank(clinic);
         vm.expectRevert(abi.encodeWithSelector(BloodLedger.NotHolder.selector, UNIT, clinic));
-        ledger.transfer(UNIT, clinic);
+        ledger.dispatch(UNIT, clinic);
     }
 
-    function test_RevertWhen_TransferToUnregistered() public {
+    function test_RevertWhen_DispatchToUnregistered() public {
         _collect(UNIT);
         vm.prank(centre);
         vm.expectRevert(abi.encodeWithSelector(BloodLedger.UnknownRecipient.selector, stranger));
-        ledger.transfer(UNIT, stranger);
+        ledger.dispatch(UNIT, stranger);
     }
 
-    function test_RevertWhen_TransferToSelf() public {
+    function test_RevertWhen_DispatchToSelf() public {
         _collect(UNIT);
         vm.prank(centre);
         vm.expectRevert(BloodLedger.SelfTransfer.selector);
-        ledger.transfer(UNIT, centre);
+        ledger.dispatch(UNIT, centre);
     }
 
-    function test_RevertWhen_TransferExpiredUnit() public {
+    function test_RevertWhen_DispatchExpiredUnit() public {
         _collect(UNIT);
         vm.warp(block.timestamp + SHELF_LIFE);
         vm.prank(centre);
         vm.expectRevert(abi.encodeWithSelector(BloodLedger.UnitExpired.selector, UNIT));
-        ledger.transfer(UNIT, hospital);
+        ledger.dispatch(UNIT, hospital);
     }
 
-    function test_RevertWhen_TransferUnknownUnit() public {
+    function test_RevertWhen_DispatchUnknownUnit() public {
         vm.prank(centre);
         vm.expectRevert(abi.encodeWithSelector(BloodLedger.UnknownUnit.selector, UNIT));
-        ledger.transfer(UNIT, hospital);
+        ledger.dispatch(UNIT, hospital);
     }
 
     // ------------------------------------------------------------ transfuse
