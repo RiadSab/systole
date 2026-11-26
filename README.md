@@ -1,7 +1,7 @@
 # Systole
 
 A public ledger of blood units. Blood centres and hospitals sign every step of a unit's
-life (collected, sent, transfused, discarded) on an EVM chain, and anyone can check a
+life (collected, dispatched, signed for or refused, transfused, discarded) on an EVM chain, and anyone can check a
 unit's history or spot institutions whose records do not add up.
 
 This first version is simulated for the Casablanca-Settat region of Morocco. The regions
@@ -17,7 +17,10 @@ The contract (`contracts/src/BloodLedger.sol`) enforces:
 
 - only the registry authority (the AMSD in the simulation) registers institutions;
 - only blood centres record new units, and every unit ID is used once;
-- only the current holder can send, transfuse or discard a unit;
+- only the current holder can dispatch, transfuse or discard a unit;
+- a dispatched unit stays the sender's responsibility until the named recipient signs
+  for it or refuses it; a refused unit returns to the sender's stock, and nobody can use
+  or discard a unit while it is in transit;
 - only hospitals transfuse, and never after expiry;
 - an expired unit cannot be sent on;
 - "expired" is accepted as a discard reason only after the real expiry date.
@@ -49,9 +52,10 @@ cd simulator && npm install && npm run simulate
 ```
 
 The simulator deploys the contract, registers a regional transfusion centre, a CHU and a
-fictional clinic, and runs 60 days. The CHU uses its stock and discards expired units
-honestly. The clinic records a few transfusions, writes many units off as "damaged" and
-records nothing for the rest. On day 10 it also tries to cheat the contract directly; each
+fictional clinic, and runs 60 days. The CHU signs for deliveries, refuses a few
+(broken cold chain), uses its stock and discards expired units honestly. The clinic
+leaves some deliveries unsigned, records a few transfusions, writes many units off as
+"damaged" and records nothing for the rest. On day 10 it also tries to cheat the contract directly; each
 attempt is rejected and printed. The script writes `portal/public/deployment.json`.
 
 Then start the portal:
@@ -71,6 +75,6 @@ cd contracts && forge test
 
 ## Not built yet
 
-Transfer acknowledgment, two-person discards, a separate lab role, recalls, private
+Two-person discards, a separate lab role, recalls, private
 record commitments for inspectors, QR receipts, institution servers with per-staff login,
 a multisig registry, and deployment to a testnet or consortium chain.
