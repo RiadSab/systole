@@ -192,6 +192,121 @@ contract BloodLedgerTest is Test {
         ledger.dispatch(UNIT, hospital);
     }
 
+    // ------------------------------------------------------------ receipt and rejection
+
+    function _dispatch(bytes32 id, address to) internal {
+        _collect(id);
+        vm.prank(centre);
+        ledger.dispatch(id, to);
+    }
+
+    function test_ConfirmReceiptMakesRecipientHolder() public {
+        _dispatch(UNIT, hospital);
+        vm.expectEmit(address(ledger));
+        emit BloodLedger.Received(UNIT, centre, hospital, uint64(block.timestamp));
+        vm.prank(hospital);
+        ledger.confirmReceipt(UNIT);
+
+        BloodLedger.Unit memory u = ledger.getUnit(UNIT);
+        assertEq(uint8(u.status), uint8(BloodLedger.Status.Available));
+        assertEq(u.holder, hospital);
+        assertEq(u.recipient, address(0));
+    }
+
+    function test_RejectReturnsUnitToSender() public {
+        _dispatch(UNIT, hospital);
+        vm.expectEmit(address(ledger));
+        emit BloodLedger.Rejected(UNIT, centre, hospital, uint64(block.timestamp));
+        vm.prank(hospital);
+        ledger.rejectDelivery(UNIT);
+
+        BloodLedger.Unit memory u = ledger.getUnit(UNIT);
+        assertEq(uint8(u.status), uint8(BloodLedger.Status.Available));
+        assertEq(u.holder, centre);
+        assertEq(u.recipient, address(0));
+
+        // The sender must now account for the returned unit.
+        vm.prank(centre);
+        ledger.discard(UNIT, BloodLedger.DiscardReason.Damaged);
+    }
+
+    function test_ConfirmReceiptAllowedAfterExpiry() public {
+        _dispatch(UNIT, hospital);
+        vm.warp(block.timestamp + SHELF_LIFE);
+        vm.startPrank(hospital);
+        ledger.confirmReceipt(UNIT);
+        ledger.discard(UNIT, BloodLedger.DiscardReason.Expired);
+        vm.stopPrank();
+        assertEq(uint8(ledger.getUnit(UNIT).status), uint8(BloodLedger.Status.Discarded));
+    }
+
+    function test_RevertWhen_OtherInstitutionConfirms() public {
+        _dispatch(UNIT, hospital);
+        vm.prank(clinic);
+        vm.expectRevert(abi.encodeWithSelector(BloodLedger.NotRecipient.selector, UNIT, clinic));
+        ledger.confirmReceipt(UNIT);
+    }
+
+    function test_RevertWhen_SenderConfirmsOwnDispatch() public {
+        _dispatch(UNIT, hospital);
+        vm.prank(centre);
+        vm.expectRevert(abi.encodeWithSelector(BloodLedger.NotRecipient.selector, UNIT, centre));
+        ledger.confirmReceipt(UNIT);
+    }
+
+    function test_RevertWhen_OtherInstitutionRejects() public {
+        _dispatch(UNIT, hospital);
+        vm.prank(clinic);
+        vm.expectRevert(abi.encodeWithSelector(BloodLedger.NotRecipient.selector, UNIT, clinic));
+        ledger.rejectDelivery(UNIT);
+    }
+
+    function test_RevertWhen_ConfirmingUnitNotInTransit() public {
+        _collect(UNIT);
+        vm.prank(hospital);
+        vm.expectRevert(
+            abi.encodeWithSelector(BloodLedger.NotInTransit.selector, UNIT, BloodLedger.Status.Available)
+        );
+        ledger.confirmReceipt(UNIT);
+    }
+
+    function test_RevertWhen_RejectingTwice() public {
+        _dispatch(UNIT, hospital);
+        vm.startPrank(hospital);
+        ledger.rejectDelivery(UNIT);
+        vm.expectRevert(
+            abi.encodeWithSelector(BloodLedger.NotInTransit.selector, UNIT, BloodLedger.Status.Available)
+        );
+        ledger.rejectDelivery(UNIT);
+        vm.stopPrank();
+    }
+
+    function test_RevertWhen_ConfirmingUnknownUnit() public {
+        vm.prank(hospital);
+        vm.expectRevert(abi.encodeWithSelector(BloodLedger.UnknownUnit.selector, UNIT));
+        ledger.confirmReceipt(UNIT);
+    }
+
+    function test_RevertWhen_RecipientUsesUnitBeforeSigning() public {
+        _dispatch(UNIT, hospital);
+        vm.prank(hospital);
+        vm.expectRevert(abi.encodeWithSelector(BloodLedger.NotHolder.selector, UNIT, hospital));
+        ledger.transfuse(UNIT);
+    }
+
+    function test_RevertWhen_SenderActsOnUnitInTransit() public {
+        _dispatch(UNIT, hospital);
+        bytes memory inTransit =
+            abi.encodeWithSelector(BloodLedger.NotAvailable.selector, UNIT, BloodLedger.Status.InTransit);
+
+        vm.startPrank(centre);
+        vm.expectRevert(inTransit);
+        ledger.discard(UNIT, BloodLedger.DiscardReason.Damaged);
+        vm.expectRevert(inTransit);
+        ledger.dispatch(UNIT, clinic);
+        vm.stopPrank();
+    }
+
     // ------------------------------------------------------------ transfuse
 
     function test_TransfuseClosesUnit() public {
