@@ -1,0 +1,76 @@
+# Systole
+
+A public ledger of blood units. Blood centres and hospitals sign every step of a unit's
+life (collected, sent, transfused, discarded) on an EVM chain, and anyone can check a
+unit's history or spot institutions whose records do not add up.
+
+This first version is simulated for the Casablanca-Settat region of Morocco. The regions
+and institution types are real; the behaviour is invented and the misbehaving clinic is
+fictional.
+
+## What is on the chain
+
+Only institutions and random unit IDs. No donor, patient or staff data is stored. A unit
+ID is printed on the donor's receipt and on the bag label.
+
+The contract (`contracts/src/BloodLedger.sol`) enforces:
+
+- only the registry authority (the AMSD in the simulation) registers institutions;
+- only blood centres record new units, and every unit ID is used once;
+- only the current holder can send, transfuse or discard a unit;
+- only hospitals transfuse, and never after expiry;
+- an expired unit cannot be sent on;
+- "expired" is accepted as a discard reason only after the real expiry date.
+
+## Layout
+
+| Folder | What it is |
+|---|---|
+| `contracts/` | Foundry project: the contract and its tests |
+| `simulator/` | TypeScript + viem script that plays 60 days against a local anvil chain |
+| `portal/` | React + Vite citizen portal that rebuilds everything from the chain's event logs |
+
+## Run it
+
+Requirements: Foundry and Node 22.
+
+```bash
+git submodule update --init
+```
+
+```bash
+anvil
+```
+
+In a second terminal:
+
+```bash
+cd simulator && npm install && npm run simulate
+```
+
+The simulator deploys the contract, registers a regional transfusion centre, a CHU and a
+fictional clinic, and runs 60 days. The CHU uses its stock and discards expired units
+honestly. The clinic records a few transfusions, writes many units off as "damaged" and
+records nothing for the rest. On day 10 it also tries to cheat the contract directly; each
+attempt is rejected and printed. The script writes `portal/public/deployment.json`.
+
+Then start the portal:
+
+```bash
+cd portal && npm install && npm run dev
+```
+
+Open http://localhost:5173 to look up a unit (examples are offered) and compare
+institutions. A unit can also be linked directly as `#unit=0x…`.
+
+## Tests
+
+```bash
+cd contracts && forge test
+```
+
+## Not built yet
+
+Transfer acknowledgment, two-person discards, a separate lab role, recalls, private
+record commitments for inspectors, QR receipts, institution servers with per-staff login,
+a multisig registry, and deployment to a testnet or consortium chain.
