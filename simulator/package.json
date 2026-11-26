@@ -1,0 +1,17 @@
+{
+  "name": "systole-simulator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "simulate": "cd ../contracts && forge build && cd ../simulator && tsx src/run.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "viem": "2.57.17"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}
