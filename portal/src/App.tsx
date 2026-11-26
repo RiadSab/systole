@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatDate, loadLedger, type Ledger } from "./ledger";
+import { Institutions } from "./Institutions";
 import { UnitLookup } from "./UnitLookup";
 
 /** The unit being viewed lives in the URL (#unit=0x…), so a receipt QR code can link straight to it. */
@@ -47,6 +48,13 @@ export function App() {
             contract {ledger.deployment.address}
           </p>
           <UnitLookup key={query} ledger={ledger} query={query} onQuery={lookUp} />
+          <Institutions
+            ledger={ledger}
+            onLookUp={(id) => {
+              lookUp(id);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
         </>
       )}
     </main>
