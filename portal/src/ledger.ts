@@ -6,7 +6,9 @@ import { createPublicClient, http, parseAbi, type Address, type Hex } from "viem
 export const ledgerEvents = parseAbi([
   "event InstitutionRegistered(address indexed institution, uint8 role, string name)",
   "event Collected(bytes32 indexed unitId, address indexed centre, uint8 component, uint8 bloodGroup, uint64 expiresAt, uint64 at)",
-  "event Transferred(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at)",
+  "event Dispatched(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at)",
+  "event Received(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at)",
+  "event Rejected(bytes32 indexed unitId, address indexed from, address indexed to, uint64 at)",
   "event Transfused(bytes32 indexed unitId, address indexed hospital, uint64 at)",
   "event Discarded(bytes32 indexed unitId, address indexed holder, uint8 reason, uint64 at)",
 ]);
@@ -16,6 +18,8 @@ export const componentNames = ["Red cells", "Platelets", "Plasma"];
 export const bloodGroupNames = ["O+", "O−", "A+", "A−", "B+", "B−", "AB+", "AB−"];
 export const discardReasonNames = ["Expired", "Damaged", "Failed test", "Other"];
 export const DISCARD_EXPIRED = 0;
+/** A delivery not signed for within this time is shown as stuck. */
+export const TRANSIT_GRACE_SECONDS = 24 * 3600;
 
 export interface Deployment {
   chainId: number;
@@ -33,7 +37,9 @@ export interface Institution {
 
 export type Step =
   | { kind: "collected"; at: number; block: bigint; by: Address }
-  | { kind: "transferred"; at: number; block: bigint; from: Address; to: Address }
+  | { kind: "dispatched"; at: number; block: bigint; from: Address; to: Address }
+  | { kind: "received"; at: number; block: bigint; from: Address; to: Address }
+  | { kind: "rejected"; at: number; block: bigint; from: Address; to: Address }
   | { kind: "transfused"; at: number; block: bigint; by: Address }
   | { kind: "discarded"; at: number; block: bigint; by: Address; reason: number };
 
@@ -43,8 +49,12 @@ export interface Unit {
   bloodGroup: number;
   collectedAt: number;
   expiresAt: number;
+  /** The sender stays holder while a unit is in transit. */
   holder: Address;
-  status: "available" | "transfused" | "discarded";
+  /** Set while in transit: who must sign for it, and since when. */
+  recipient?: Address;
+  dispatchedAt?: number;
+  status: "available" | "in-transit" | "transfused" | "discarded";
   steps: Step[];
 }
 
@@ -100,11 +110,24 @@ export async function loadLedger(): Promise<Ledger> {
         });
         break;
       }
-      case "Transferred": {
+      case "Dispatched":
+      case "Received":
+      case "Rejected": {
         const a = log.args;
         const unit = units.get(key(a.unitId!))!;
-        unit.holder = key(a.to!);
-        unit.steps.push({ kind: "transferred", at: Number(a.at), block, from: key(a.from!), to: key(a.to!) });
+        const step = { at: Number(a.at), block, from: key(a.from!), to: key(a.to!) };
+        if (log.eventName === "Dispatched") {
+          unit.status = "in-transit";
+          unit.recipient = step.to;
+          unit.dispatchedAt = step.at;
+          unit.steps.push({ kind: "dispatched", ...step });
+        } else {
+          unit.status = "available";
+          if (log.eventName === "Received") unit.holder = step.to;
+          unit.recipient = undefined;
+          unit.dispatchedAt = undefined;
+          unit.steps.push({ kind: log.eventName === "Received" ? "received" : "rejected", ...step });
+        }
         break;
       }
       case "Transfused": {
@@ -135,6 +158,15 @@ export function normaliseUnitId(input: string): Hex | null {
 
 export function isOverdue(unit: Unit, now: number) {
   return unit.status === "available" && unit.expiresAt <= now;
+}
+
+/** Dispatched but not signed for (or refused) within the grace period. */
+export function isStuck(unit: Unit, now: number) {
+  return unit.status === "in-transit" && now - unit.dispatchedAt! > TRANSIT_GRACE_SECONDS;
+}
+
+export function daysBetween(from: number, to: number) {
+  return Math.floor((to - from) / 86_400);
 }
 
 export function institutionName(ledger: Ledger, address: Address) {

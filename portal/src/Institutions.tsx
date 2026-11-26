@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Address, Hex } from "viem";
-import { DISCARD_EXPIRED, isOverdue, roleNames, shortId, type Ledger } from "./ledger";
+import { DISCARD_EXPIRED, isOverdue, isStuck, roleNames, shortId, type Ledger } from "./ledger";
 
 const DAY = 86_400;
 const USAGE_WINDOW_DAYS = 14;
@@ -14,6 +14,9 @@ interface Row {
   received: number;
   inStock: number;
   overdue: Hex[];
+  /** Delivered to this institution and never signed for or refused. */
+  unsigned: Hex[];
+  refused: number;
   transfused: number;
   expired: number;
   writtenOff: number;
@@ -28,6 +31,8 @@ function buildRows(ledger: Ledger): Row[] {
       received: 0,
       inStock: 0,
       overdue: [],
+      unsigned: [],
+      refused: 0,
       transfused: 0,
       expired: 0,
       writtenOff: 0,
@@ -39,7 +44,8 @@ function buildRows(ledger: Ledger): Row[] {
   for (const unit of ledger.units.values()) {
     for (const step of unit.steps) {
       if (step.kind === "collected") rows.get(step.by)!.received++;
-      if (step.kind === "transferred") rows.get(step.to)!.received++;
+      if (step.kind === "received") rows.get(step.to)!.received++;
+      if (step.kind === "rejected") rows.get(step.to)!.refused++;
       if (step.kind === "transfused") {
         const row = rows.get(step.by)!;
         row.transfused++;
@@ -51,6 +57,7 @@ function buildRows(ledger: Ledger): Row[] {
         else row.writtenOff++;
       }
     }
+    if (isStuck(unit, ledger.now)) rows.get(unit.recipient!)!.unsigned.push(unit.id);
     if (unit.status === "available") {
       const row = rows.get(unit.holder)!;
       if (isOverdue(unit, ledger.now)) row.overdue.push(unit.id);
@@ -73,21 +80,26 @@ function stockDays(row: Row) {
 
 export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (id: Hex) => void }) {
   const rows = useMemo(() => buildRows(ledger), [ledger]);
-  const [open, setOpen] = useState<Address | null>(null);
+  const [open, setOpen] = useState<{ address: Address; list: "overdue" | "unsigned" } | null>(null);
+  const toggle = (address: Address, list: "overdue" | "unsigned") =>
+    setOpen(open?.address === address && open.list === list ? null : { address, list });
+  const openRow = open && rows.find((r) => r.address === open.address);
 
   return (
     <section className="card">
       <h2>Institutions</h2>
       <p className="muted">
-        Every count comes from records the institution signed itself. Units past expiry with no outcome, write-offs
-        and stock that never gets used are the signs worth asking about.
+        Every count comes from records the institution signed itself. Deliveries never signed for, units past expiry
+        with no outcome, write-offs and stock that never gets used are the signs worth asking about.
       </p>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Institution</th>
-              <th>Received</th>
+              <th title="Deliveries signed for (units collected, for a blood centre)">Received</th>
+              <th title="Deliveries refused on arrival and sent back">Refused</th>
+              <th title="Delivered to this institution, not signed for or refused within 24 hours">Unsigned</th>
               <th>In stock</th>
               <th title={`Stock divided by transfusions per day over the last ${USAGE_WINDOW_DAYS} days`}>
                 Stock lasts
@@ -108,6 +120,10 @@ export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (
                     <span className="muted block">{roleNames[row.role]}</span>
                   </td>
                   <td>{row.received}</td>
+                  <td>{row.refused}</td>
+                  <td className={row.unsigned.length ? "flag" : ""}>
+                    <ListToggle count={row.unsigned.length} onClick={() => toggle(row.address, "unsigned")} />
+                  </td>
                   <td>{row.inStock}</td>
                   <td>{stockDays(row)}</td>
                   <td>{row.transfused}</td>
@@ -116,13 +132,7 @@ export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (
                     {row.writtenOff} <span className="muted">({percent(row.writtenOff, row.received)})</span>
                   </td>
                   <td className={row.overdue.length ? "flag" : ""}>
-                    {row.overdue.length > 0 ? (
-                      <button className="link" type="button" onClick={() => setOpen(open === row.address ? null : row.address)}>
-                        {row.overdue.length} units
-                      </button>
-                    ) : (
-                      0
-                    )}
+                    <ListToggle count={row.overdue.length} onClick={() => toggle(row.address, "overdue")} />
                   </td>
                 </tr>
               );
@@ -131,13 +141,13 @@ export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (
         </table>
       </div>
 
-      {open && (
+      {open && openRow && (
         <div className="overdue">
-          <h3>Unaccounted units at {ledger.institutions.get(open)?.name}</h3>
+          <h3>
+            {open.list === "overdue" ? "Unaccounted units at" : "Deliveries never signed for by"} {openRow.name}
+          </h3>
           <div className="examples">
-            {rows
-              .find((r) => r.address === open)!
-              .overdue.map((id) => (
+            {openRow[open.list].map((id) => (
                 <button key={id} className="chip mono" type="button" onClick={() => onLookUp(id)}>
                   {shortId(id)}
                 </button>
@@ -146,5 +156,14 @@ export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (
         </div>
       )}
     </section>
+  );
+}
+
+function ListToggle({ count, onClick }: { count: number; onClick: () => void }) {
+  if (count === 0) return <>0</>;
+  return (
+    <button className="link" type="button" onClick={onClick}>
+      {count} units
+    </button>
   );
 }

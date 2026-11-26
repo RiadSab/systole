@@ -2,11 +2,13 @@ import { useState, type FormEvent } from "react";
 import type { Hex } from "viem";
 import {
   bloodGroupNames,
+  daysBetween,
   componentNames,
   discardReasonNames,
   formatDate,
   institutionName,
   isOverdue,
+  isStuck,
   normaliseUnitId,
   type Ledger,
   type Step,
@@ -18,6 +20,8 @@ const exampleLabels: Record<string, string> = {
   expiredAtChu: "Expired, discarded",
   damagedAtClinic: "Written off as damaged",
   divertedAtClinic: "No outcome recorded",
+  rejectedByChu: "Refused on delivery",
+  unsignedAtClinic: "Never signed for",
 };
 
 export function UnitLookup({ ledger, query, onQuery }: { ledger: Ledger; query: string; onQuery: (q: string) => void }) {
@@ -73,13 +77,14 @@ export function UnitLookup({ ledger, query, onQuery }: { ledger: Ledger; query: 
 
 function UnitHistory({ ledger, unit }: { ledger: Ledger; unit: Unit }) {
   const overdue = isOverdue(unit, ledger.now);
+  const stuck = isStuck(unit, ledger.now);
   return (
     <div className="history">
       <div className="facts">
         <span className="badge">{bloodGroupNames[unit.bloodGroup]}</span>
         <span>{componentNames[unit.component]}</span>
         <span className="muted">expires {formatDate(unit.expiresAt)}</span>
-        <StatusBadge unit={unit} overdue={overdue} />
+        <StatusBadge ledger={ledger} unit={unit} overdue={overdue} stuck={stuck} />
       </div>
 
       <ol className="timeline">
@@ -92,6 +97,14 @@ function UnitHistory({ ledger, unit }: { ledger: Ledger; unit: Unit }) {
         ))}
       </ol>
 
+      {stuck && (
+        <p className="alert">
+          {institutionName(ledger, unit.holder)} dispatched this unit to {institutionName(ledger, unit.recipient!)} on{" "}
+          {formatDate(unit.dispatchedAt!)}, and it has not been signed for or refused in{" "}
+          {daysBetween(unit.dispatchedAt!, ledger.now)} days. Either the delivery never arrived, or it was taken in
+          without being recorded.
+        </p>
+      )}
       {overdue && (
         <p className="alert">
           This unit expired on {formatDate(unit.expiresAt)} while held by {institutionName(ledger, unit.holder)}, and
@@ -102,8 +115,11 @@ function UnitHistory({ ledger, unit }: { ledger: Ledger; unit: Unit }) {
   );
 }
 
-function StatusBadge({ unit, overdue }: { unit: Unit; overdue: boolean }) {
+function StatusBadge({ ledger, unit, overdue, stuck }: { ledger: Ledger; unit: Unit; overdue: boolean; stuck: boolean }) {
   if (overdue) return <span className="status warn">Unaccounted for</span>;
+  if (stuck) return <span className="status warn">Never signed for</span>;
+  if (unit.status === "in-transit")
+    return <span className="status">In transit to {institutionName(ledger, unit.recipient!)}</span>;
   if (unit.status === "available") return <span className="status">In stock</span>;
   if (unit.status === "transfused") return <span className="status ok">Transfused</span>;
   return <span className="status">Discarded</span>;
@@ -114,8 +130,12 @@ function describe(ledger: Ledger, step: Step) {
   switch (step.kind) {
     case "collected":
       return `Collected and released by ${name(step.by)}`;
-    case "transferred":
-      return `Sent from ${name(step.from)} to ${name(step.to)}`;
+    case "dispatched":
+      return `Dispatched by ${name(step.from)} to ${name(step.to)}`;
+    case "received":
+      return `Signed for by ${name(step.to)}`;
+    case "rejected":
+      return `Refused on delivery by ${name(step.to)}; back in ${name(step.from)}'s stock`;
     case "transfused":
       return `Transfused at ${name(step.by)}`;
     case "discarded":
