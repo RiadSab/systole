@@ -96,7 +96,13 @@ interface LocalUnit {
   id: Hex;
   component: ComponentId;
   expiresAt: number;
+  /** The sender stays holder while a unit is in transit. */
   holder: Address;
+  inTransitTo?: Address;
+  /** Delivered to the clinic but never signed for, so it stays in transit on the record. */
+  stuck?: boolean;
+  /** Refused by the recipient and back at the sender, who must now account for it. */
+  returned?: boolean;
   open: boolean;
   /** Only for units at the clinic: what it will do, and on which day. */
   clinicPlan?: { fate: Fate; day: number };
@@ -144,15 +150,38 @@ async function collectDonations(today: number): Promise<LocalUnit[]> {
   return collected;
 }
 
-async function ship(collected: LocalUnit[], day: number) {
+async function ship(collected: LocalUnit[]) {
   for (const unit of collected) {
     if (unit.component === Component.Plasma && random() >= scenario.plasmaShippedShare) continue;
-    const toChu = random() < scenario.chuShare;
-    const to = toChu ? chu : clinic;
-    await send(centre, "transfer", [unit.id, to.address]);
-    unit.holder = to.address;
+    const to = random() < scenario.chuShare ? chu : clinic;
+    await send(centre, "dispatch", [unit.id, to.address]);
+    unit.inTransitTo = to.address;
+  }
+}
 
-    if (!toChu) {
+/** Recipients sign for what arrived, or refuse it. The clinic leaves some deliveries unsigned. */
+async function receive(day: number) {
+  for (const unit of units.values()) {
+    if (!unit.inTransitTo || unit.stuck) continue;
+    if (unit.inTransitTo === chu.address) {
+      if (random() < scenario.chuRejectRate) {
+        await send(chu, "rejectDelivery", [unit.id]);
+        unit.returned = true;
+        examples.rejectedByChu ??= unit.id;
+      } else {
+        await send(chu, "confirmReceipt", [unit.id]);
+        unit.holder = chu.address;
+      }
+      unit.inTransitTo = undefined;
+    } else if (unit.inTransitTo === clinic.address) {
+      if (random() < scenario.clinicUnsignedShare) {
+        unit.stuck = true;
+        examples.unsignedAtClinic ??= unit.id;
+        continue;
+      }
+      await send(clinic, "confirmReceipt", [unit.id]);
+      unit.holder = clinic.address;
+      unit.inTransitTo = undefined;
       const r = random();
       const fate: Fate =
         r < scenario.clinicTransfusedShare
@@ -207,10 +236,14 @@ async function clinicDay(day: number) {
   }
 }
 
-/** The centre discards plasma and platelets that expired in its own fridge. */
+/** The centre discards refused deliveries and units that expired in its own fridge. */
 async function centreDay(today: number) {
   for (const unit of units.values()) {
-    if (unit.open && unit.holder === centre.address && today >= unit.expiresAt) {
+    if (!unit.open || unit.inTransitTo || unit.holder !== centre.address) continue;
+    if (unit.returned) {
+      await send(centre, "discard", [unit.id, DiscardReason.Damaged]);
+      unit.open = false;
+    } else if (today >= unit.expiresAt) {
       await send(centre, "discard", [unit.id, DiscardReason.Expired]);
       unit.open = false;
     }
@@ -235,12 +268,17 @@ async function tryToCheat(today: number) {
   console.log(`\nDay ${scenario.cheatDay}: direct attempts to rewrite the record`);
   const atClinic = [...units.values()].find((u) => u.open && u.holder === clinic.address && today < u.expiresAt);
   const atChu = [...units.values()].find((u) => u.open && u.holder === chu.address);
+  const unsigned = [...units.values()].find((u) => u.stuck);
   if (atClinic) {
     await expectRejected("clinic marks a fresh unit as expired", clinic, "discard", [atClinic.id, DiscardReason.Expired]);
-    await expectRejected("clinic sends a unit to an unregistered buyer", clinic, "transfer", [atClinic.id, outsider.address]);
+    await expectRejected("clinic sends a unit to an unregistered buyer", clinic, "dispatch", [atClinic.id, outsider.address]);
   }
   if (atChu) {
     await expectRejected("clinic claims a transfusion of a CHU unit", clinic, "transfuse", [atChu.id]);
+  }
+  if (unsigned) {
+    await expectRejected("clinic transfuses a unit it never signed for", clinic, "transfuse", [unsigned.id]);
+    await expectRejected("CHU signs for a delivery addressed to the clinic", chu, "confirmReceipt", [unsigned.id]);
   }
   await expectRejected("outsider registers a fake bag", outsider, "collect", [
     randomUnitId(),
@@ -273,7 +311,8 @@ async function main() {
   for (let day = 1; day <= scenario.days; day++) {
     const today = await now();
     const collected = await collectDonations(today);
-    await ship(collected, day);
+    await ship(collected);
+    await receive(day);
     await chuDay(today);
     await clinicDay(day);
     await centreDay(today);

@@ -52,6 +52,11 @@ export const scenario = {
   chuDailyUse: { [Component.RedCells]: 0.3, [Component.Platelets]: 0.6, [Component.Plasma]: 0.15 },
   chuDamagedRate: 0.01,
 
+  /** Share of deliveries the CHU refuses on arrival (broken cold chain); they go back to the centre. */
+  chuRejectRate: 0.02,
+  /** Share of deliveries the clinic takes in but never signs for, so they never enter its stock. */
+  clinicUnsignedShare: 0.1,
+
   /** Clinic: a few units are really used, many are written off, the rest vanish off the record. */
   clinicTransfusedShare: 0.2,
   clinicDamagedShare: 0.35,
