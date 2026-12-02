@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useI18n } from "./i18n";
 
 export interface Series {
   label: string;
@@ -38,6 +39,7 @@ export function LineChart({
   format: (value: number) => string;
   threshold?: { value: number; label: string };
 }) {
+  const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState<number | null>(null);
@@ -94,7 +96,7 @@ export function LineChart({
   }
 
   return (
-    <figure className="chart" dir="ltr">
+    <figure className="chart">
       <figcaption>{title}</figcaption>
       {series.length > 1 && (
         <ul className="legend">
@@ -106,7 +108,7 @@ export function LineChart({
           ))}
         </ul>
       )}
-      <div className="plot" ref={box}>
+      <div className="plot" ref={box} dir="ltr">
         <svg width={width} height={HEIGHT} role="img" aria-label={title}>
           {ticks.map((t) => (
             <g key={t}>
@@ -180,12 +182,12 @@ export function LineChart({
         )}
       </div>
       <details className="proof">
-        <summary>Show the numbers</summary>
+        <summary>{t("chart.showNumbers")}</summary>
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Week of</th>
+                <th>{t("chart.weekOf")}</th>
                 {series.map((s) => (
                   <th key={s.label}>{s.label}</th>
                 ))}

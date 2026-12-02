@@ -1,35 +1,43 @@
 import { useMemo, useState } from "react";
 import type { Address } from "viem";
-import { roleNames, shortId, type Ledger } from "./ledger";
+import { useI18n, type I18n } from "./i18n";
+import type { Key } from "./lang/en";
+import { shortId, type Ledger } from "./ledger";
 import { institutionHref, unitHref } from "./route";
-import { buildRows, percent, stockDays, USAGE_WINDOW_DAYS, warningsFor, type Row, type Warning } from "./stats";
+import {
+  buildRows,
+  percent,
+  stockDays,
+  USAGE_WINDOW_DAYS,
+  warningsFor,
+  WRITE_OFF_ALERT,
+  type Row,
+  type Warning,
+} from "./stats";
 
 type List = "overdue" | "unsigned";
 
-const warningTitles: Record<Warning, string> = {
-  unsigned: "Never signed for",
-  writtenOff: "Written off",
-  unaccounted: "Unaccounted",
+const warningTitles: Record<Warning, Key> = {
+  unsigned: "col.unsigned",
+  writtenOff: "col.writtenOff",
+  unaccounted: "col.unaccounted",
 };
 
-const warningMeanings: Record<Warning, string> = {
-  unsigned:
-    "Units dispatched to the institution that it has neither signed for nor refused within 24 hours. The delivery either never arrived, or was taken in without being recorded.",
-  writtenOff:
-    "Units discarded for a reason other than expiry: damaged, failed test or other. Flagged above 10% of units received. A few are normal; many can hide units leaving the system.",
-  unaccounted:
-    "Units past their expiry date that the institution still holds, with no transfusion or discard recorded. Where they went is unknown.",
-};
+const role = (t: I18n["t"], value: number) => t(`role.${value}` as Key);
 
-const units = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
+function warningText(t: I18n["t"], warning: Warning, row: Row) {
+  if (warning === "unsigned") return t("warning.unsigned.text", { n: row.unsigned.length });
+  if (warning === "writtenOff") return t("warning.writtenOff.text", { percent: percent(row.writtenOff, row.received) });
+  return t("warning.unaccounted.text", { n: row.overdue.length });
+}
 
-function warningText(warning: Warning, row: Row) {
-  if (warning === "unsigned") return `${units(row.unsigned.length)} delivered and never signed for`;
-  if (warning === "writtenOff") return `${percent(row.writtenOff, row.received)} of units received were written off`;
-  return `${units(row.overdue.length)} past expiry with no outcome recorded`;
+function formatStockDays(t: I18n["t"], row: Row) {
+  const days = stockDays(row);
+  return days === null ? "–" : days === "∞" ? "∞" : t("inst.daysShort", { n: days });
 }
 
 export function Institutions({ ledger }: { ledger: Ledger }) {
+  const { t } = useI18n();
   const rows = useMemo(() => buildRows(ledger), [ledger]);
   const [open, setOpen] = useState<{ address: Address; list: List } | null>(null);
   const toggle = (address: Address, list: List) =>
@@ -40,39 +48,30 @@ export function Institutions({ ledger }: { ledger: Ledger }) {
   return (
     <>
       <section className="card">
-        <h2>Institutions</h2>
-        <p className="muted">
-          Every count comes from records the institution signed itself. Deliveries never signed for, units past expiry
-          with no outcome, and many write-offs are the signs worth asking about.
-        </p>
+        <h2>{t("nav.institutions")}</h2>
+        <p className="muted">{t("inst.intro")}</p>
 
         <p className={`summary ${flagged.length ? "warn" : "ok"}`}>
-          {flagged.length ? (
-            <>
-              <span aria-hidden="true">⚠ </span>
-              {flagged.length} of {rows.length} institutions show warning signs: {flagged.map((r) => r.name).join(", ")}.
-            </>
-          ) : (
-            <>
-              <span aria-hidden="true">✓ </span>No institution shows warning signs.
-            </>
-          )}
+          <span aria-hidden="true">{flagged.length ? "⚠ " : "✓ "}</span>
+          {flagged.length
+            ? t("inst.flagged", { n: flagged.length, total: rows.length, names: flagged.map((r) => r.name).join(", ") })
+            : t("inst.noneFlagged")}
         </p>
 
         <div className="table-wrap wide-only">
           <table>
             <thead>
               <tr>
-                <th>Institution</th>
-                <th>Received</th>
-                <th>Refused</th>
-                <th>Never signed for</th>
-                <th>In stock</th>
-                <th>Stock lasts</th>
-                <th>Transfused</th>
-                <th>Expired</th>
-                <th>Written off</th>
-                <th>Unaccounted</th>
+                <th>{t("col.institution")}</th>
+                <th>{t("col.received")}</th>
+                <th>{t("col.refused")}</th>
+                <th>{t("col.unsigned")}</th>
+                <th>{t("col.inStock")}</th>
+                <th>{t("col.stockLasts")}</th>
+                <th>{t("col.transfused")}</th>
+                <th>{t("col.expired")}</th>
+                <th>{t("col.writtenOff")}</th>
+                <th>{t("col.unaccounted")}</th>
               </tr>
             </thead>
             <tbody>
@@ -85,18 +84,18 @@ export function Institutions({ ledger }: { ledger: Ledger }) {
                       <a href={institutionHref(row.address)}>
                         <strong>{row.name}</strong>
                       </a>
-                      <span className="muted block">{roleNames[row.role]}</span>
+                      <span className="muted block">{role(t, row.role)}</span>
                     </td>
                     <td>
                       {row.received}
-                      {row.role === 1 && <span className="muted block">collected</span>}
+                      {row.role === 1 && <span className="muted block">{t("inst.collected")}</span>}
                     </td>
                     <td>{row.refused}</td>
                     <td className={flag("unsigned")}>
                       <ListToggle count={row.unsigned.length} onClick={() => toggle(row.address, "unsigned")} />
                     </td>
                     <td>{row.inStock}</td>
-                    <td>{stockDays(row)}</td>
+                    <td>{formatStockDays(t, row)}</td>
                     <td>{row.transfused}</td>
                     <td>{row.expired}</td>
                     <td className={flag("writtenOff")}>
@@ -131,31 +130,31 @@ export function Institutions({ ledger }: { ledger: Ledger }) {
       </section>
 
       <section className="card">
-        <h2>What the warning signs mean</h2>
+        <h2>{t("inst.meaningsTitle")}</h2>
         <dl className="meanings">
-          {(Object.keys(warningMeanings) as Warning[]).map((w) => (
+          {(Object.keys(warningTitles) as Warning[]).map((w) => (
             <div key={w}>
               <dt>
                 <span aria-hidden="true">⚠ </span>
-                {warningTitles[w]}
+                {t(warningTitles[w])}
               </dt>
-              <dd>{warningMeanings[w]}</dd>
+              <dd>{t(`warning.${w}.meaning` as Key, { limit: 100 * WRITE_OFF_ALERT })}</dd>
             </div>
           ))}
         </dl>
         <details className="proof">
-          <summary>The other columns</summary>
+          <summary>{t("inst.otherColumns")}</summary>
           <dl className="meanings">
-            <dt>Received</dt>
-            <dd>Deliveries signed for. For a blood centre: units collected from donors.</dd>
-            <dt>Refused</dt>
-            <dd>Deliveries refused on arrival and sent back to the sender.</dd>
-            <dt>In stock</dt>
-            <dd>Units held and still before their expiry date.</dd>
-            <dt>Stock lasts</dt>
-            <dd>Units in stock divided by the hospital's transfusions per day over the last {USAGE_WINDOW_DAYS} days.</dd>
-            <dt>Transfused, Expired</dt>
-            <dd>Units given to patients; units discarded because they reached their expiry date.</dd>
+            <dt>{t("col.received")}</dt>
+            <dd>{t("meaning.received")}</dd>
+            <dt>{t("col.refused")}</dt>
+            <dd>{t("meaning.refused")}</dd>
+            <dt>{t("col.inStock")}</dt>
+            <dd>{t("meaning.inStock")}</dd>
+            <dt>{t("col.stockLasts")}</dt>
+            <dd>{t("meaning.stockLasts", { days: USAGE_WINDOW_DAYS })}</dd>
+            <dt>{t("col.transfusedExpired")}</dt>
+            <dd>{t("meaning.transfusedExpired")}</dd>
           </dl>
         </details>
       </section>
@@ -172,13 +171,14 @@ export function InstitutionCard({
   openList: List | null;
   onToggle: (list: List) => void;
 }) {
+  const { t } = useI18n();
   const warnings = warningsFor(row);
   const listFor: Partial<Record<Warning, List>> = { unsigned: "unsigned", unaccounted: "overdue" };
   return (
     <article className={`inst-card ${warnings.length ? "flagged" : ""}`}>
       <h3>
         <a href={institutionHref(row.address)}>{row.name}</a>
-        <span className="muted block">{roleNames[row.role]}</span>
+        <span className="muted block">{role(t, row.role)}</span>
       </h3>
       {warnings.length > 0 && (
         <ul className="warnings">
@@ -187,12 +187,12 @@ export function InstitutionCard({
             return (
               <li key={w}>
                 <span aria-hidden="true">⚠ </span>
-                {warningText(w, row)}
+                {warningText(t, w, row)}
                 {list && (
                   <>
                     {" "}
                     <button className="link" type="button" onClick={() => onToggle(list)}>
-                      {openList === list ? "Hide" : "Show"}
+                      {openList === list ? t("inst.hide") : t("inst.show")}
                     </button>
                   </>
                 )}
@@ -203,23 +203,23 @@ export function InstitutionCard({
       )}
       {openList && <UnitList row={row} list={openList} />}
       <dl className="numbers">
-        <dt>{row.role === 1 ? "Collected" : "Received"}</dt>
+        <dt>{row.role === 1 ? t("inst.collectedLabel") : t("col.received")}</dt>
         <dd>{row.received}</dd>
-        <dt>Refused</dt>
+        <dt>{t("col.refused")}</dt>
         <dd>{row.refused}</dd>
-        <dt>In stock</dt>
+        <dt>{t("col.inStock")}</dt>
         <dd>{row.inStock}</dd>
         {row.role === 2 && (
           <>
-            <dt>Stock lasts</dt>
-            <dd>{stockDays(row)}</dd>
-            <dt>Transfused</dt>
+            <dt>{t("col.stockLasts")}</dt>
+            <dd>{formatStockDays(t, row)}</dd>
+            <dt>{t("col.transfused")}</dt>
             <dd>{row.transfused}</dd>
           </>
         )}
-        <dt>Expired</dt>
+        <dt>{t("col.expired")}</dt>
         <dd>{row.expired}</dd>
-        <dt>Written off</dt>
+        <dt>{t("col.writtenOff")}</dt>
         <dd>
           {row.writtenOff} ({percent(row.writtenOff, row.received)})
         </dd>
@@ -229,11 +229,10 @@ export function InstitutionCard({
 }
 
 function UnitList({ row, list }: { row: Row; list: List }) {
+  const { t } = useI18n();
   return (
     <div className="overdue">
-      <h3>
-        {list === "overdue" ? "Unaccounted units at" : "Deliveries never signed for by"} {row.name}
-      </h3>
+      <h3>{t(list === "overdue" ? "inst.unaccountedAt" : "inst.unsignedBy", { name: row.name })}</h3>
       <div className="examples">
         {row[list].map((id) => (
           <a key={id} className="chip mono" href={unitHref(id)}>
@@ -246,11 +245,12 @@ function UnitList({ row, list }: { row: Row; list: List }) {
 }
 
 function ListToggle({ count, onClick }: { count: number; onClick: () => void }) {
+  const { t } = useI18n();
   if (count === 0) return <>0</>;
   return (
     <button className="link" type="button" onClick={onClick}>
       <span aria-hidden="true">⚠ </span>
-      {count} units
+      {t("inst.units", { n: count })}
     </button>
   );
 }

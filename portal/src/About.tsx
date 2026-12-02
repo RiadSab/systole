@@ -1,66 +1,51 @@
-import { formatDate, type Ledger } from "./ledger";
+import { useI18n } from "./i18n";
+import type { Ledger } from "./ledger";
 
 export function About({ ledger }: { ledger: Ledger }) {
+  const { t, date } = useI18n();
   const { deployment } = ledger;
   return (
     <>
       <section className="card prose">
-        <h2>How it works</h2>
-        <p>
-          Every blood unit gets a random ID when a blood centre records it. From then on, each institution that handles
-          the unit records what it did: dispatching it, signing for a delivery, refusing it, transfusing it or
-          discarding it.
-        </p>
-        <p>
-          Each record is signed with the institution's own key and added to a shared ledger (a blockchain). Once a
-          record is added, nobody can change or delete it: not the institution that wrote it, and not the health
-          authority.
-        </p>
-        <p>
-          This portal reads the ledger directly from a node. It has no server or database of its own, so what you see
-          is exactly what the institutions signed.
-        </p>
-        <p>Donor and patient identities never go on the ledger. Each institution keeps them in its own private records.</p>
+        <h2>{t("nav.about")}</h2>
+        <p>{t("about.p1")}</p>
+        <p>{t("about.p2")}</p>
+        <p>{t("about.p3")}</p>
+        <p>{t("about.p4")}</p>
       </section>
 
       <section className="card prose">
-        <h2>What the record proves, and what it does not</h2>
-        <h3>It proves</h3>
+        <h2>{t("about.provesTitle")}</h2>
+        <h3>{t("about.proves")}</h3>
         <ul>
-          <li>which institution recorded each step, and when;</li>
-          <li>that a bag whose ID is not on the ledger did not come from a registered blood centre;</li>
-          <li>that a delivery was never signed for, or that a unit expired with no outcome recorded.</li>
+          <li>{t("about.proves1")}</li>
+          <li>{t("about.proves2")}</li>
+          <li>{t("about.proves3")}</li>
         </ul>
-        <h3>It does not prove</h3>
+        <h3>{t("about.notProves")}</h3>
         <ul>
-          <li>
-            that a recorded step really happened. An institution could record a transfusion that never took place, so
-            the portal also looks for patterns, such as unusually many units written off;
-          </li>
-          <li>anything about what an institution never records.</li>
+          <li>{t("about.notProves1")}</li>
+          <li>{t("about.notProves2")}</li>
         </ul>
       </section>
 
       <section className="card prose">
-        <h2>Check it yourself</h2>
-        <p>
-          Anyone running a node of this chain can read the same events from the contract below, starting at its
-          deployment block, and rebuild every number on this site.
-        </p>
+        <h2>{t("about.checkTitle")}</h2>
+        <p>{t("about.checkText")}</p>
         <dl className="details">
-          <dt>Contract</dt>
+          <dt>{t("about.contract")}</dt>
           <dd className="mono">{deployment.address}</dd>
-          <dt>Chain ID</dt>
+          <dt>{t("about.chainId")}</dt>
           <dd>{deployment.chainId}</dd>
-          <dt>Node read by this portal</dt>
+          <dt>{t("about.node")}</dt>
           <dd className="mono">{deployment.rpcUrl}</dd>
-          <dt>Deployment block</dt>
+          <dt>{t("about.deployBlock")}</dt>
           <dd>{deployment.deployBlock}</dd>
-          <dt>Latest block</dt>
+          <dt>{t("about.latestBlock")}</dt>
           <dd>{ledger.latestBlock.toString()}</dd>
-          <dt>Chain date</dt>
-          <dd>{formatDate(ledger.now)}</dd>
-          <dt>Units recorded</dt>
+          <dt>{t("about.chainDate")}</dt>
+          <dd>{date(ledger.now)}</dd>
+          <dt>{t("about.units")}</dt>
           <dd>{ledger.units.size}</dd>
         </dl>
       </section>

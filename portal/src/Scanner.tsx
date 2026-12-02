@@ -1,8 +1,10 @@
 import jsQR from "jsqr";
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "./i18n";
 
 /** Reads QR codes from the phone's back camera until one is found. */
 export function Scanner({ onFound, onClose }: { onFound: (text: string) => void; onClose: () => void }) {
+  const { t } = useI18n();
   const video = useRef<HTMLVideoElement>(null);
   const found = useRef(onFound);
   const [failed, setFailed] = useState(false);
@@ -63,17 +65,15 @@ export function Scanner({ onFound, onClose }: { onFound: (text: string) => void;
   return (
     <div className="scanner">
       {failed ? (
-        <p className="alert">
-          The camera could not be opened. Allow camera access for this site, or type the ID printed under the QR code.
-        </p>
+        <p className="alert">{t("scan.failed")}</p>
       ) : (
         <>
           <video ref={video} muted playsInline />
-          <p className="muted">Point the camera at the QR code on the donation receipt or the bag label.</p>
+          <p className="muted">{t("scan.hint")}</p>
         </>
       )}
       <button type="button" className="secondary" onClick={onClose}>
-        Close the camera
+        {t("scan.close")}
       </button>
     </div>
   );

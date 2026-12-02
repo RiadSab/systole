@@ -84,11 +84,12 @@ export function percent(part: number, whole: number) {
   return whole === 0 ? "–" : `${Math.round((100 * part) / whole)}%`;
 }
 
-/** How many days the current stock lasts at the institution's own recent transfusion rate. */
-export function stockDays(row: Row) {
-  if (row.role !== 2) return "–";
+/** How many days the current stock lasts at the hospital's own recent transfusion rate; null when it does not apply. */
+export function stockDays(row: Row): number | "∞" | null {
+  if (row.role !== 2) return null;
   const perDay = row.recentTransfusions / USAGE_WINDOW_DAYS;
-  return perDay === 0 ? (row.inStock > 0 ? "∞" : "–") : `${Math.round(row.inStock / perDay)} d`;
+  if (perDay === 0) return row.inStock > 0 ? "∞" : null;
+  return Math.round(row.inStock / perDay);
 }
 
 export const WEEK = 7 * DAY;

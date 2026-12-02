@@ -13,10 +13,7 @@ export const ledgerEvents = parseAbi([
   "event Discarded(bytes32 indexed unitId, address indexed holder, uint8 reason, uint64 at)",
 ]);
 
-export const roleNames = ["None", "Blood centre", "Hospital"];
-export const componentNames = ["Red cells", "Platelets", "Plasma"];
 export const bloodGroupNames = ["O+", "O−", "A+", "A−", "B+", "B−", "AB+", "AB−"];
-export const discardReasonNames = ["Expired", "Damaged", "Failed test", "Other"];
 export const DISCARD_EXPIRED = 0;
 /** A delivery not signed for within this time is shown as stuck. */
 export const TRANSIT_GRACE_SECONDS = 24 * 3600;
@@ -178,25 +175,7 @@ export function daysBetween(from: number, to: number) {
 }
 
 export function institutionName(ledger: Ledger, address: Address) {
-  return ledger.institutions.get(key(address))?.name ?? `Unregistered ${address.slice(0, 10)}…`;
-}
-
-export function formatDate(seconds: number) {
-  return new Date(seconds * 1000).toLocaleDateString("fr-MA", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-export function formatDay(seconds: number) {
-  return new Date(seconds * 1000).toLocaleDateString("fr-MA", { day: "2-digit", month: "short" });
-}
-
-export function formatDateTime(seconds: number) {
-  return new Date(seconds * 1000).toLocaleString("fr-MA", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return ledger.institutions.get(key(address))?.name ?? `${address.slice(0, 10)}…`;
 }
 
 export function shortId(id: Hex) {

@@ -1,20 +1,26 @@
+import { useI18n } from "./i18n";
+
 /** Fictional address for the simulation; a real deployment puts the health directorate's here. */
 export const REPORT_EMAIL = "signalement@sante-casablanca-settat.example";
 
 /** What a citizen can do after seeing a warning sign. */
 export function ReportBox({ subject, quote }: { subject: string; quote: string }) {
+  const { t } = useI18n();
   const href = `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(window.location.href)}`;
   return (
     <div className="report">
-      <h3>What you can do</h3>
+      <h3>{t("report.title")}</h3>
       <ol>
-        <li>Keep a copy: take a screenshot, or copy this page's link.</li>
+        <li>{t("report.keep")}</li>
         <li>
-          Write to the regional health directorate at <a href={href}>{REPORT_EMAIL}</a>, quoting {quote}.
+          {t("report.write", { quote })}{" "}
+          <a href={href} dir="ltr">
+            {REPORT_EMAIL}
+          </a>
         </li>
-        <li>A warning sign is a question the institution must answer, not proof of wrongdoing.</li>
+        <li>{t("report.notProof")}</li>
       </ol>
-      <p className="muted small">This address is fictional, for the simulation.</p>
+      <p className="muted small">{t("report.fictional")}</p>
     </div>
   );
 }

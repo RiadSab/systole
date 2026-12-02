@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { About } from "./About";
+import { languages, useI18n, type Lang } from "./i18n";
 import { InstitutionPage } from "./InstitutionPage";
 import { Institutions } from "./Institutions";
+import type { Key } from "./lang/en";
 import { loadLedger, type Ledger } from "./ledger";
 import { useRoute, type Route } from "./route";
 import { UnitLookup } from "./UnitLookup";
 
-const pages: { page: Route["page"]; href: string; label: string }[] = [
-  { page: "check", href: "#/", label: "Check a unit" },
-  { page: "institutions", href: "#/institutions", label: "Institutions" },
-  { page: "about", href: "#/about", label: "How it works" },
+const pages: { page: Route["page"]; href: string; label: Key }[] = [
+  { page: "check", href: "#/", label: "nav.check" },
+  { page: "institutions", href: "#/institutions", label: "nav.institutions" },
+  { page: "about", href: "#/about", label: "nav.about" },
 ];
 
 export function App() {
+  const { t, lang, setLang, clock } = useI18n();
   const route = useRoute();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,35 +39,46 @@ export function App() {
 
   useEffect(load, [load]);
 
+  const current = route.page === "institution" ? "institutions" : route.page;
+
   return (
     <main>
       <header>
-        <a className="brand" href="#/">
-          <h1>Systole</h1>
-        </a>
-        <p className="muted">
-          The public record of every blood unit, signed by the institution that held it. Simulation of the
-          Casablanca-Settat region; the clinic is fictional.
-        </p>
+        <div className="top">
+          <a className="brand" href="#/">
+            <h1>Systole</h1>
+          </a>
+          <label className="lang">
+            <span className="sr-only">{t("app.language")}</span>
+            <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+              {languages.map((l) => (
+                <option key={l.code} value={l.code} lang={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p className="muted">{t("app.tagline")}</p>
         <nav>
           {pages.map((p) => (
-            <a key={p.page} href={p.href} aria-current={route.page === p.page || (route.page === "institution" && p.page === "institutions") ? "page" : undefined}>
-              {p.label}
+            <a key={p.page} href={p.href} aria-current={current === p.page ? "page" : undefined}>
+              {t(p.label)}
             </a>
           ))}
         </nav>
         {loadedAt && (
           <p className="freshness muted small">
-            Read from the chain at {loadedAt.toLocaleTimeString("fr-MA", { hour: "2-digit", minute: "2-digit" })} ·{" "}
+            {t("app.readAt", { time: clock(loadedAt) })} ·{" "}
             <button className="link" type="button" onClick={load} disabled={loading}>
-              {loading ? "Refreshing…" : "Refresh"}
+              {loading ? t("app.refreshing") : t("app.refresh")}
             </button>
           </p>
         )}
       </header>
 
-      {error && <p className="alert">Could not read the ledger: {error}</p>}
-      {!ledger && !error && <p className="muted">Reading the ledger from the chain…</p>}
+      {error && <p className="alert">{t("app.loadError", { error })}</p>}
+      {!ledger && !error && <p className="muted">{t("app.loading")}</p>}
 
       {ledger && route.page === "check" && <UnitLookup key={route.unit} ledger={ledger} query={route.unit} />}
       {ledger && route.page === "institutions" && <Institutions ledger={ledger} />}
