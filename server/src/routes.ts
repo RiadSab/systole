@@ -183,7 +183,7 @@ routes.get("/units/:id", async (req, res) => {
 });
 
 // A printable donation receipt whose QR code opens the unit in the citizen portal.
-routes.get("/units/:id/receipt", async (req, res) => {
+routes.get("/units/:id/donation-receipt", async (req, res) => {
   const { id } = req.params;
   if (!isUnitId(id)) return badRequest(res, "Invalid unit ID");
   const unit = await getUnit(id);
