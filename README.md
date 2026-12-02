@@ -45,18 +45,31 @@ git submodule update --init
 anvil
 ```
 
+Start MongoDB and install the institution servers once:
+
+```bash
+docker compose up -d
+```
+
+```bash
+cd server && npm install
+```
+
 In a second terminal:
 
 ```bash
 cd simulator && npm install && npm run simulate
 ```
 
-The simulator deploys the contract, registers a regional transfusion centre, a CHU and a
-fictional clinic, and runs 60 days. The CHU signs for deliveries, refuses a few
+The simulator plays the AMSD: it deploys the contract and registers a regional
+transfusion centre, a CHU and a fictional clinic. It then starts the three institution
+servers (ports 4001–4003), creates a simulation staff member for each, and runs 60 days.
+Every institution step goes over HTTP to that institution's server, which signs it and
+writes its audit log in MongoDB. The CHU signs for deliveries, refuses a few
 (broken cold chain), uses its stock and discards expired units honestly. The clinic
 leaves some deliveries unsigned, records a few transfusions, writes many units off as
-"damaged" and records nothing for the rest. On day 10 it also tries to cheat the contract directly; each
-attempt is rejected and printed. The script writes `portal/public/deployment.json`.
+"damaged" and records nothing for the rest. On day 10 it also tries to cheat through its server; each
+attempt is refused, printed, and logged as failed in its audit log. The script writes `portal/public/deployment.json`.
 
 Then start the portal:
 
@@ -74,16 +87,8 @@ transactions and keeps private data in its own MongoDB database: staff, an audit
 who did what, and donor or patient references. Citizens never go through these servers;
 the portal reads the chain directly.
 
-Start MongoDB, then run the simulator once so the contract is deployed and the
-institutions are registered:
-
-```bash
-docker compose up -d
-```
-
-```bash
-cd server && npm install
-```
+The simulator starts and stops these servers itself. To run one by hand, run the
+simulator once first, so the contract is deployed and the institutions are registered.
 
 Create a staff member for an institution. The token is printed once:
 
