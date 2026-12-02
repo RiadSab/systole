@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import { isAddress, type Hex } from "viem";
-import { publicClient, revertName, send } from "./chain.js";
+import { account, events, publicClient, read, revertName, send } from "./chain.js";
 import { actions, records, type PrivateRecord, type Staff } from "./db.js";
 
 // Names in contract enum order.
 const components = ["RedCells", "Platelets", "Plasma"];
 const bloodGroups = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
 const discardReasons = ["Expired", "Damaged", "FailedTest", "Other"];
+const statuses = ["None", "Available", "InTransit", "Transfused", "Discarded"];
 
 const DAY = 86_400;
 const shelfLifeDays: Record<string, number> = { RedCells: 42, Platelets: 5, Plasma: 365 };
@@ -132,4 +133,70 @@ routes.post("/units/:id/discard", async (req, res) => {
   if (!isUnitId(id)) return badRequest(res, "Invalid unit ID");
   if (!discardReasons.includes(reason)) return badRequest(res, `reason must be one of ${discardReasons.join(", ")}`);
   await record(res, "discard", id, "discard", [id, discardReasons.indexOf(reason)]);
+});
+
+// ------------------------------------------------------------------ reads
+
+interface ChainUnit {
+  status: number;
+  component: number;
+  bloodGroup: number;
+  holder: string;
+  recipient: string;
+  collectedAt: bigint;
+  expiresAt: bigint;
+}
+
+async function getUnit(id: Hex) {
+  const u = (await read("getUnit", [id])) as ChainUnit;
+  return {
+    unitId: id,
+    status: statuses[u.status],
+    component: components[u.component],
+    bloodGroup: bloodGroups[u.bloodGroup],
+    holder: u.holder,
+    recipient: u.status === 2 ? u.recipient : null,
+    collectedAt: Number(u.collectedAt),
+    expiresAt: Number(u.expiresAt),
+  };
+}
+
+/** Current state of every unit named in these events, without duplicates. */
+async function unitsFrom(logs: { args: unknown }[]) {
+  const ids = [...new Set(logs.map((log) => (log.args as { unitId: Hex }).unitId))];
+  return Promise.all(ids.map(getUnit));
+}
+
+const me = () => account.address.toLowerCase();
+
+routes.get("/units/:id", async (req, res) => {
+  const { id } = req.params;
+  if (!isUnitId(id)) return badRequest(res, "Invalid unit ID");
+  const unit = await getUnit(id);
+  if (unit.status === "None") {
+    res.status(404).json({ error: "UnknownUnit" });
+    return;
+  }
+  res.json(unit);
+});
+
+// Deliveries addressed to this institution that still wait for a signature.
+routes.get("/inbox", async (_req, res) => {
+  const units = await unitsFrom(await events("Dispatched", { to: account.address }));
+  res.json(units.filter((u) => u.status === "InTransit" && u.recipient?.toLowerCase() === me()));
+});
+
+// Units this institution holds and can use.
+routes.get("/stock", async (_req, res) => {
+  const [collected, received] = await Promise.all([
+    events("Collected", { centre: account.address }),
+    events("Received", { to: account.address }),
+  ]);
+  const units = await unitsFrom([...collected, ...received]);
+  res.json(units.filter((u) => u.status === "Available" && u.holder.toLowerCase() === me()));
+});
+
+// The latest 50 entries of this institution's audit log.
+routes.get("/actions", async (_req, res) => {
+  res.json(await actions.find().sort({ createdAt: -1 }).limit(50).toArray());
 });
