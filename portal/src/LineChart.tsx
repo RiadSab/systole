@@ -17,6 +17,9 @@ function niceStep(raw: number) {
   return [1, 2, 5, 10].map((m) => m * power).find((step) => step >= raw)!;
 }
 
+/** Lets a label inside the left-to-right chart keep its own direction, so Arabic reads correctly. */
+const isolate = (text: string) => `\u2068${text}\u2069`;
+
 function lastIndex(values: (number | null)[]) {
   for (let i = values.length - 1; i >= 0; i--) if (values[i] !== null) return i;
   return -1;
@@ -135,7 +138,7 @@ export function LineChart({
                 y2={y(threshold.value)}
               />
               <text className="threshold-label" x={MARGIN.left + 4} y={y(threshold.value) - 5}>
-                {threshold.label}
+                {isolate(threshold.label)}
               </text>
             </g>
           )}
@@ -155,7 +158,7 @@ export function LineChart({
           {directLabels &&
             ends.map((e) => (
               <text key={e.k} className="direct" x={x(e.i) + 10} y={e.y} dominantBaseline="middle">
-                {series[e.k].label}
+                {isolate(series[e.k].label)}
               </text>
             ))}
           <rect

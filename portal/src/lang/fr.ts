@@ -112,7 +112,7 @@ export const fr: Record<Key, Text> = {
   "meaning.inStock": "Unités détenues et pas encore périmées.",
   "meaning.stockLasts": "Unités en stock divisées par le nombre de transfusions par jour de l'hôpital sur les {days} derniers jours.",
   "meaning.transfusedExpired": "Unités transfusées à des patients ; unités détruites parce qu'elles ont atteint leur date de péremption.",
-  "inst.show": "Afficher",
+  "inst.show": "Voir les unités",
   "inst.hide": "Masquer",
   "inst.unaccountedAt": "Unités sans issue chez {name}",
   "inst.unsignedBy": "Livraisons jamais signées par {name}",

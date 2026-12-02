@@ -112,7 +112,7 @@ export const ar: Record<Key, Text> = {
   "meaning.inStock": "وحدات بحوزة المؤسسة ولم تنتهِ صلاحيتها بعد.",
   "meaning.stockLasts": "الوحدات المخزَّنة مقسومةً على عدد عمليات نقل الدم اليومية في المستشفى خلال آخر {days} يومًا.",
   "meaning.transfusedExpired": "وحدات نُقلت لمرضى؛ ووحدات أُتلفت لبلوغها تاريخ انتهاء صلاحيتها.",
-  "inst.show": "عرض",
+  "inst.show": "عرض الوحدات",
   "inst.hide": "إخفاء",
   "inst.unaccountedAt": "وحدات مجهولة المصير لدى {name}",
   "inst.unsignedBy": "شحنات لم توقّع {name} على استلامها",

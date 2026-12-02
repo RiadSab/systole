@@ -111,7 +111,7 @@ export const en = {
   "meaning.inStock": "Units held and still before their expiry date.",
   "meaning.stockLasts": "Units in stock divided by the hospital's transfusions per day over the last {days} days.",
   "meaning.transfusedExpired": "Units given to patients; units discarded because they reached their expiry date.",
-  "inst.show": "Show",
+  "inst.show": "Show the units",
   "inst.hide": "Hide",
   "inst.unaccountedAt": "Unaccounted units at {name}",
   "inst.unsignedBy": "Deliveries never signed for by {name}",
