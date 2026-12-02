@@ -5,7 +5,10 @@
   "scripts": {
     "centre": "tsx --env-file=env/centre.env src/index.ts",
     "chu": "tsx --env-file=env/chu.env src/index.ts",
-    "clinic": "tsx --env-file=env/clinic.env src/index.ts"
+    "clinic": "tsx --env-file=env/clinic.env src/index.ts",
+    "centre:add-staff": "tsx --env-file=env/centre.env src/add-staff.ts",
+    "chu:add-staff": "tsx --env-file=env/chu.env src/add-staff.ts",
+    "clinic:add-staff": "tsx --env-file=env/clinic.env src/add-staff.ts"
   },
   "dependencies": {
     "express": "5.3.0",

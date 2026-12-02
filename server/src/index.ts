@@ -1,10 +1,12 @@
 import express, { type ErrorRequestHandler } from "express";
+import { requireStaff } from "./auth.js";
 import { account } from "./chain.js";
 import { config } from "./config.js";
 import { connectDb } from "./db.js";
 
 const app = express();
 app.use(express.json());
+app.use(requireStaff);
 
 const onError: ErrorRequestHandler = (err, _req, res, _next) => {
   console.error(err);
