@@ -231,3 +231,8 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 .report h3 { margin: 0 0 4px; }
 .report ol { margin: 0; padding-inline-start: 20px; }
 .report p { margin: 6px 0 0; }
+
+.freshness { margin: 8px 0 0; }
+button.link:disabled { opacity: 0.6; cursor: default; }
+.demo { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; margin: 4px 0 0; }
+.demo p { margin: 0 0 6px; font-size: 13px; }

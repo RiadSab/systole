@@ -83,14 +83,20 @@ export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string })
       {scanning && <Scanner onFound={scanned} onClose={() => setScanning(false)} />}
       {notSystole && <p className="alert">This QR code does not contain a Systole unit ID.</p>}
 
-      <div className="examples">
-        <span className="muted">Examples from the simulation:</span>
-        {Object.entries(ledger.deployment.examples).map(([label, example]) => (
-          <a key={label} className="chip" href={unitHref(example)}>
-            {exampleLabels[label] ?? label}
-          </a>
-        ))}
-      </div>
+      {Object.keys(ledger.deployment.examples).length > 0 && (
+        <div className="demo">
+          <p>
+            <strong>Demo</strong> <span className="muted">Units from the simulation, one for each kind of result:</span>
+          </p>
+          <div className="examples">
+            {Object.entries(ledger.deployment.examples).map(([label, example]) => (
+              <a key={label} className="chip" href={unitHref(example)}>
+                {exampleLabels[label] ?? label}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       {query && !id && <p className="alert">That is not a valid unit ID (it should be 64 hexadecimal characters).</p>}
       {id && !unit && (

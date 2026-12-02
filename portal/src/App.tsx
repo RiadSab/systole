@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { About } from "./About";
 import { InstitutionPage } from "./InstitutionPage";
 import { Institutions } from "./Institutions";
@@ -16,10 +16,25 @@ export function App() {
   const route = useRoute();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadLedger().then(setLedger, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  // Refreshing keeps the current page on screen until the new ledger is read.
+  const load = useCallback(() => {
+    setLoading(true);
+    loadLedger()
+      .then(
+        (next) => {
+          setLedger(next);
+          setError(null);
+          setLoadedAt(new Date());
+        },
+        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(load, [load]);
 
   return (
     <main>
@@ -38,6 +53,14 @@ export function App() {
             </a>
           ))}
         </nav>
+        {loadedAt && (
+          <p className="freshness muted small">
+            Read from the chain at {loadedAt.toLocaleTimeString("fr-MA", { hour: "2-digit", minute: "2-digit" })} ·{" "}
+            <button className="link" type="button" onClick={load} disabled={loading}>
+              {loading ? "Refreshing…" : "Refresh"}
+            </button>
+          </p>
+        )}
       </header>
 
       {error && <p className="alert">Could not read the ledger: {error}</p>}
