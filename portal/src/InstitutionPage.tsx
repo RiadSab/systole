@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { InstitutionCard } from "./Institutions";
 import { formatDay, type Ledger } from "./ledger";
 import { LineChart, type Series } from "./LineChart";
-import { buildRows, weekly, weeklyWriteOffRate, WRITE_OFF_ALERT } from "./stats";
+import { ReportBox } from "./ReportBox";
+import { buildRows, warningsFor, weekly, weeklyWriteOffRate, WRITE_OFF_ALERT } from "./stats";
 
 const peerNames: Record<number, string> = { 1: "Other blood centres", 2: "Other hospitals" };
 
@@ -53,6 +54,9 @@ export function InstitutionPage({ ledger, address }: { ledger: Ledger; address: 
           openList={openList}
           onToggle={(list) => setOpenList(openList === list ? null : list)}
         />
+        {warningsFor(row).length > 0 && (
+          <ReportBox subject={`Systole: ${row.name}`} quote="the institution's name and the warning signs shown here" />
+        )}
       </section>
 
       <section className="card">

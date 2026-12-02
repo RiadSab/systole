@@ -15,6 +15,7 @@ import {
   type Step,
   type Unit,
 } from "./ledger";
+import { ReportBox } from "./ReportBox";
 import { unitHref } from "./route";
 import { Scanner } from "./Scanner";
 
@@ -102,6 +103,7 @@ export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string })
           }}
         />
       )}
+      {id && !unit && <ReportBox subject={`Systole: unknown unit ${id}`} quote="the ID printed on the bag" />}
       {unit && <UnitHistory ledger={ledger} unit={unit} />}
     </section>
   );
@@ -120,9 +122,11 @@ function Headline({ answer }: { answer: Answer }) {
 }
 
 function UnitHistory({ ledger, unit }: { ledger: Ledger; unit: Unit }) {
+  const answer = answerFor(ledger, unit);
   return (
     <div className="history">
-      <Headline answer={answerFor(ledger, unit)} />
+      <Headline answer={answer} />
+      {answer.tone === "warn" && <ReportBox subject={`Systole: unit ${unit.id}`} quote="the unit ID" />}
 
       <div className="facts">
         <span className="badge">{bloodGroupNames[unit.bloodGroup]}</span>

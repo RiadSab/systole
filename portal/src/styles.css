@@ -226,3 +226,8 @@ button.link { background: none; color: inherit; padding: 0; text-decoration: und
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
 .scanner { display: grid; gap: 8px; justify-items: start; margin: 0 0 12px; }
 .scanner video { width: 100%; max-width: 420px; border-radius: 8px; background: #000; }
+
+.report { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 0 0 16px; }
+.report h3 { margin: 0 0 4px; }
+.report ol { margin: 0; padding-inline-start: 20px; }
+.report p { margin: 6px 0 0; }
