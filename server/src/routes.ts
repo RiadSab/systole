@@ -2,7 +2,9 @@ import { randomBytes } from "node:crypto";
 import { Router, type Response } from "express";
 import { isAddress, type Hex } from "viem";
 import { account, events, publicClient, read, revertName, send } from "./chain.js";
+import { config } from "./config.js";
 import { actions, records, type PrivateRecord, type Staff } from "./db.js";
+import { receiptHtml } from "./receipt.js";
 
 // Names in contract enum order.
 const components = ["RedCells", "Platelets", "Plasma"];
@@ -178,6 +180,27 @@ routes.get("/units/:id", async (req, res) => {
     return;
   }
   res.json(unit);
+});
+
+// A printable donation receipt whose QR code opens the unit in the citizen portal.
+routes.get("/units/:id/receipt", async (req, res) => {
+  const { id } = req.params;
+  if (!isUnitId(id)) return badRequest(res, "Invalid unit ID");
+  const unit = await getUnit(id);
+  if (unit.status === "None") {
+    res.status(404).json({ error: "UnknownUnit" });
+    return;
+  }
+  const institution = (await read("getInstitution", [account.address])) as { name: string };
+  const html = await receiptHtml({
+    institution: institution.name,
+    unitId: id,
+    component: unit.component,
+    bloodGroup: unit.bloodGroup,
+    collectedAt: unit.collectedAt,
+    link: `${config.portalUrl}/#/unit/${id}`,
+  });
+  res.type("html").send(html);
 });
 
 // Deliveries addressed to this institution that still wait for a signature.

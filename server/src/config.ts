@@ -21,5 +21,7 @@ export const config = {
   privateKey: required("PRIVATE_KEY") as Hex,
   mongoUrl: process.env.MONGO_URL ?? "mongodb://127.0.0.1:27017",
   dbName: required("DB_NAME"),
+  /** Where citizens open the portal; receipt QR codes link there. */
+  portalUrl: process.env.PORTAL_URL ?? "http://localhost:5173",
   contractAddress: contractAddress(),
 };
