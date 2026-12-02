@@ -67,6 +67,55 @@ cd portal && npm install && npm run dev
 Open http://localhost:5173 to look up a unit (examples are offered) and compare
 institutions. A unit can also be linked directly as `#unit=0x…`.
 
+## Institution servers
+
+Each institution runs its own Express server. It holds that institution's key, signs its
+transactions and keeps private data in its own MongoDB database: staff, an audit log of
+who did what, and donor or patient references. Citizens never go through these servers;
+the portal reads the chain directly.
+
+Start MongoDB, then run the simulator once so the contract is deployed and the
+institutions are registered:
+
+```bash
+docker compose up -d
+```
+
+```bash
+cd server && npm install
+```
+
+Create a staff member for an institution. The token is printed once:
+
+```bash
+npm run chu:add-staff -- "Test Nurse" nurse
+```
+
+Start a server (`centre` on port 4001, `chu` on 4002, `clinic` on 4003):
+
+```bash
+npm run chu
+```
+
+Every request needs `Authorization: Bearer <token>`.
+
+| Method and path | Body | Contract call |
+|---|---|---|
+| `POST /units` | `{ component, bloodGroup, donorRef }` | `collect` (blood centre) |
+| `POST /units/:id/dispatch` | `{ to }` | `dispatch` |
+| `POST /units/:id/receipt` | | `confirmReceipt` |
+| `POST /units/:id/rejection` | | `rejectDelivery` |
+| `POST /units/:id/transfusion` | `{ patientFileRef }` | `transfuse` |
+| `POST /units/:id/discard` | `{ reason }` | `discard` |
+| `GET /units/:id` | | current state from the chain |
+| `GET /inbox` | | deliveries waiting for this institution's signature |
+| `GET /stock` | | units this institution holds |
+| `GET /actions` | | latest 50 audit log entries |
+
+Components: `RedCells`, `Platelets`, `Plasma`. Blood groups: `O+`, `O-`, `A+`, `A-`, `B+`,
+`B-`, `AB+`, `AB-`. Discard reasons: `Expired`, `Damaged`, `FailedTest`, `Other`.
+Contract errors come back as `{ "error": "<name>" }` with 403, 404, 409 or 422.
+
 ## Tests
 
 ```bash
