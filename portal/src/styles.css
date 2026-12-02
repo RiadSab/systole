@@ -1,27 +1,27 @@
-/* Fonts and paper tones follow sabti.dev; oxblood is Systole's own colour. Warnings are amber,
-   not red: a warning sign is a question to ask, and red stays the brand. */
+/* Fonts follow sabti.dev; colours are Systole's blood reds. Warnings are amber, not red:
+   a warning sign is a question to ask, and red stays the brand. */
 
 :root {
   color-scheme: light;
-  --bg: #e4e3dc;
-  --surface: #f7f5ef;
-  --surface-2: #eeece4;
-  --border: #d3d1c6;
-  --border-strong: #bdbaad;
-  --text: #262625;
-  --muted: #5f606b;
-  --accent: #8c1c2b;
-  --accent-hover: #741523;
-  --accent-soft: #f2dfdd;
+  --bg: #f8f4f4;
+  --surface: #ffffff;
+  --surface-2: #fbf1f2;
+  --border: #ecdcdd;
+  --border-strong: #d9c2c4;
+  --text: #1f1416;
+  --muted: #6e5a5d;
+  --accent: #b3122e;
+  --accent-hover: #8e0e24;
+  --accent-soft: #fbe3e7;
   --on-accent: #ffffff;
-  --link: #6f3b1c;
-  --ok: #2f6b3f;
-  --ok-soft: #e1ecdc;
+  --link: #9b1028;
+  --ok: #1f7a4d;
+  --ok-soft: #e3f3ea;
   --warn-text: #7a4300;
   --warn-bg: #f8e7c4;
   --warn-border: #c98500;
-  --band: #d3d2c8;
-  --shadow: 0 1px 2px rgb(38 38 37 / 0.06), 0 6px 20px rgb(38 38 37 / 0.05);
+  --band: #f3e3e5;
+  --shadow: 0 1px 2px rgb(80 10 20 / 0.06), 0 8px 24px rgb(80 10 20 / 0.06);
   --series-1: #2a78d6;
   --series-2: #eb6834;
 
@@ -35,25 +35,25 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #2a211e;
-    --surface: #342925;
-    --surface-2: #3d312c;
-    --border: #4f413b;
-    --border-strong: #66544c;
-    --text: #ece9e1;
-    --muted: #b3a497;
-    --accent: #e5707c;
-    --accent-hover: #ef8a94;
-    --accent-soft: #4a2a2c;
-    --on-accent: #2a211e;
-    --link: #e69f67;
-    --ok: #7cc492;
-    --ok-soft: #26362a;
+    --bg: #140c0e;
+    --surface: #1e1316;
+    --surface-2: #28191d;
+    --border: #3a2529;
+    --border-strong: #523439;
+    --text: #f3e9ea;
+    --muted: #b89ea2;
+    --accent: #ef4f68;
+    --accent-hover: #ff6b81;
+    --accent-soft: #3d1a21;
+    --on-accent: #1a0b0e;
+    --link: #f37a8c;
+    --ok: #5cc28f;
+    --ok-soft: #16281f;
     --warn-text: #f3c26b;
-    --warn-bg: #45331a;
+    --warn-bg: #3a2a12;
     --warn-border: #c98500;
-    --band: #221a17;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 6px 20px rgb(0 0 0 / 0.2);
+    --band: #0e0809;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
     --series-1: #3987e5;
     --series-2: #d95926;
   }
@@ -61,25 +61,25 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #2a211e;
-  --surface: #342925;
-  --surface-2: #3d312c;
-  --border: #4f413b;
-  --border-strong: #66544c;
-  --text: #ece9e1;
-  --muted: #b3a497;
-  --accent: #e5707c;
-  --accent-hover: #ef8a94;
-  --accent-soft: #4a2a2c;
-  --on-accent: #2a211e;
-  --link: #e69f67;
-  --ok: #7cc492;
-  --ok-soft: #26362a;
+  --bg: #140c0e;
+  --surface: #1e1316;
+  --surface-2: #28191d;
+  --border: #3a2529;
+  --border-strong: #523439;
+  --text: #f3e9ea;
+  --muted: #b89ea2;
+  --accent: #ef4f68;
+  --accent-hover: #ff6b81;
+  --accent-soft: #3d1a21;
+  --on-accent: #1a0b0e;
+  --link: #f37a8c;
+  --ok: #5cc28f;
+  --ok-soft: #16281f;
   --warn-text: #f3c26b;
-  --warn-bg: #45331a;
+  --warn-bg: #3a2a12;
   --warn-border: #c98500;
-  --band: #221a17;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 6px 20px rgb(0 0 0 / 0.2);
+  --band: #0e0809;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
   --series-1: #3987e5;
   --series-2: #d95926;
 }
@@ -90,6 +90,7 @@
 
 body {
   margin: 0;
+  border-top: 4px solid var(--accent);
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
@@ -135,12 +136,12 @@ header .top { display: flex; align-items: center; justify-content: space-between
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; }
 .brand svg { width: 30px; height: 30px; flex: none; }
 .brand svg path { fill: var(--accent); }
-.brand h1 { margin: 0; font-size: 40px; letter-spacing: -0.01em; color: var(--text); }
+.brand h1 { margin: 0; font-size: 40px; letter-spacing: -0.01em; color: var(--accent); }
 .brand .note {
   font-family: var(--font-note);
   font-size: 22px;
   font-weight: 500;
-  color: var(--link);
+  color: var(--muted);
   transform: rotate(-4deg) translateY(-10px);
   white-space: nowrap;
 }
