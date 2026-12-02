@@ -162,14 +162,12 @@ button.link { background: none; color: inherit; padding: 0; text-decoration: und
 
 .proof { margin-top: 8px; }
 .proof summary { cursor: pointer; font-weight: 600; }
-.proof td.mono { text-align: start; }
+.proof td.mono, .proof th:last-child { text-align: start; }
 
 .summary { margin: 12px 0 0; padding: 10px 14px; border-radius: 8px; font-weight: 600; }
 .summary.warn { background: var(--warn-bg); color: var(--warn-text); }
 .summary.ok { color: var(--ok); border: 1px solid var(--border); }
 
-@media (max-width: 720px) { .wide-only { display: none; } }
-@media (min-width: 721px) { .narrow-only { display: none; } }
 
 .cards { display: grid; gap: 12px; margin-top: 12px; }
 .inst-card { border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
@@ -254,3 +252,12 @@ header .top { display: flex; align-items: center; justify-content: space-between
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Last, so they win over the display set on .cards and .table-wrap. */
+@media (max-width: 720px) { .wide-only { display: none; } }
+@media (min-width: 721px) { .narrow-only { display: none; } }
+
+/* On an institution's own page its card is already inside a card. */
+.card > .inst-card { border: 0; padding: 0; }
+.card > .inst-card h3 { font-size: 20px; }
+.warnings button { margin-inline-start: 6px; }
