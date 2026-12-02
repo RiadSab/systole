@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Address } from "viem";
 import { roleNames, shortId, type Ledger } from "./ledger";
-import { unitHref } from "./route";
+import { institutionHref, unitHref } from "./route";
 import { buildRows, percent, stockDays, USAGE_WINDOW_DAYS, warningsFor, type Row, type Warning } from "./stats";
 
 type List = "overdue" | "unsigned";
@@ -82,7 +82,9 @@ export function Institutions({ ledger }: { ledger: Ledger }) {
                 return (
                   <tr key={row.address}>
                     <td>
-                      <strong>{row.name}</strong>
+                      <a href={institutionHref(row.address)}>
+                        <strong>{row.name}</strong>
+                      </a>
                       <span className="muted block">{roleNames[row.role]}</span>
                     </td>
                     <td>
@@ -161,7 +163,7 @@ export function Institutions({ ledger }: { ledger: Ledger }) {
   );
 }
 
-function InstitutionCard({
+export function InstitutionCard({
   row,
   openList,
   onToggle,
@@ -175,7 +177,7 @@ function InstitutionCard({
   return (
     <article className={`inst-card ${warnings.length ? "flagged" : ""}`}>
       <h3>
-        {row.name}
+        <a href={institutionHref(row.address)}>{row.name}</a>
         <span className="muted block">{roleNames[row.role]}</span>
       </h3>
       {warnings.length > 0 && (

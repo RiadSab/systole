@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { About } from "./About";
+import { InstitutionPage } from "./InstitutionPage";
 import { Institutions } from "./Institutions";
 import { loadLedger, type Ledger } from "./ledger";
 import { useRoute, type Route } from "./route";
@@ -32,7 +33,7 @@ export function App() {
         </p>
         <nav>
           {pages.map((p) => (
-            <a key={p.page} href={p.href} aria-current={route.page === p.page ? "page" : undefined}>
+            <a key={p.page} href={p.href} aria-current={route.page === p.page || (route.page === "institution" && p.page === "institutions") ? "page" : undefined}>
               {p.label}
             </a>
           ))}
@@ -44,6 +45,7 @@ export function App() {
 
       {ledger && route.page === "check" && <UnitLookup key={route.unit} ledger={ledger} query={route.unit} />}
       {ledger && route.page === "institutions" && <Institutions ledger={ledger} />}
+      {ledger && route.page === "institution" && <InstitutionPage ledger={ledger} address={route.address} />}
       {ledger && route.page === "about" && <About ledger={ledger} />}
     </main>
   );

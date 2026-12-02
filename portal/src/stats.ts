@@ -90,3 +90,43 @@ export function stockDays(row: Row) {
   const perDay = row.recentTransfusions / USAGE_WINDOW_DAYS;
   return perDay === 0 ? (row.inStock > 0 ? "∞" : "–") : `${Math.round(row.inStock / perDay)} d`;
 }
+
+export const WEEK = 7 * DAY;
+
+export interface Weekly {
+  /** Start time of each week, from the first collection on the ledger. */
+  starts: number[];
+  received: number[];
+  writtenOff: number[];
+  transfused: number[];
+}
+
+/** Week-by-week counts for a group of institutions (one, or all its peers). */
+export function weekly(ledger: Ledger, addresses: Address[]): Weekly {
+  const units = [...ledger.units.values()];
+  const start = Math.min(...units.map((u) => u.collectedAt));
+  const count = units.length ? Math.floor((ledger.now - start) / WEEK) + 1 : 0;
+  const zeros = () => Array.from({ length: count }, () => 0);
+  const result: Weekly = {
+    starts: Array.from({ length: count }, (_, i) => start + i * WEEK),
+    received: zeros(),
+    writtenOff: zeros(),
+    transfused: zeros(),
+  };
+  const mine = new Set(addresses);
+
+  for (const unit of units) {
+    for (const step of unit.steps) {
+      const week = Math.floor((step.at - start) / WEEK);
+      if (step.kind === "collected" && mine.has(step.by)) result.received[week]++;
+      if (step.kind === "received" && mine.has(step.to)) result.received[week]++;
+      if (step.kind === "transfused" && mine.has(step.by)) result.transfused[week]++;
+      if (step.kind === "discarded" && step.reason !== DISCARD_EXPIRED && mine.has(step.by)) result.writtenOff[week]++;
+    }
+  }
+  return result;
+}
+
+/** Write-offs as a percentage of units received, week by week; empty weeks have no value. */
+export const weeklyWriteOffRate = (w: Weekly) =>
+  w.received.map((received, i) => (received ? (100 * w.writtenOff[i]) / received : null));
