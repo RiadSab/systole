@@ -1,12 +1,14 @@
-// Runs 60 simulated days of blood-unit traffic in Casablanca-Settat against a local anvil chain.
+// Runs 60 simulated days of blood-unit traffic in Casablanca-Settat.
 //
-// Usage: start `anvil` in another terminal, then `npm run simulate`.
-// The contract address and a few example unit IDs are written to
-// ../portal/public/deployment.json for the citizen portal.
+// Usage: start `anvil` and MongoDB (`docker compose up -d`), then `npm run simulate`.
+//
+// The simulator plays the AMSD directly: it deploys the contract and registers the
+// institutions. Then it starts the three institution servers and makes every
+// institution step over HTTP, as staff apps would. It also moves anvil's clock.
+// The contract address and a few example unit IDs go to ../portal/public/deployment.json.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -17,49 +19,45 @@ import {
   type Abi,
   type Address,
   type Hex,
-  type WalletClient,
 } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { foundry } from "viem/chains";
-import {
-  actors,
-  bloodGroupWeights,
-  Component,
-  DAY_SECONDS,
-  DiscardReason,
-  scenario,
-  shelfLife,
-  type ComponentId,
-} from "./morocco.js";
+import { actors, bloodGroupWeights, Component, DAY_SECONDS, scenario, shelfLife, type ComponentId } from "./morocco.js";
+import { call, post, startServer, type InstitutionServer } from "./servers.js";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const RPC_URL = process.env.RPC_URL ?? "http://127.0.0.1:8545";
 const ANVIL_MNEMONIC = "test test test test test test test test test test test junk";
+const deploymentFile = resolve(import.meta.dirname, "../../portal/public/deployment.json");
 
 const artifact = JSON.parse(
-  readFileSync(resolve(here, "../../contracts/out/BloodLedger.sol/BloodLedger.json"), "utf8"),
+  readFileSync(resolve(import.meta.dirname, "../../contracts/out/BloodLedger.sol/BloodLedger.json"), "utf8"),
 ) as { abi: Abi; bytecode: { object: Hex } };
 const abi = artifact.abi;
 
-// ------------------------------------------------------------------ clients
+// Names the servers accept, in contract enum order.
+const componentNames = ["RedCells", "Platelets", "Plasma"];
+const bloodGroupNames = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
+
+// ------------------------------------------------------------------ chain clients
 
 const transport = http(RPC_URL);
 const publicClient = createPublicClient({ chain: foundry, transport });
 const testClient = createTestClient({ chain: foundry, mode: "anvil", transport });
 
-function wallet(index: number): WalletClient & { address: Address } {
-  const account = mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: index });
-  const client = createWalletClient({ account, chain: foundry, transport });
-  return Object.assign(client, { address: account.address });
-}
+const accountAt = (index: number) => mnemonicToAccount(ANVIL_MNEMONIC, { addressIndex: index });
+const amsd = createWalletClient({ account: accountAt(actors.amsd.index), chain: foundry, transport });
+const outsider = accountAt(actors.outsider.index);
+const address = {
+  centre: accountAt(actors.centre.index).address,
+  chu: accountAt(actors.chu.index).address,
+  clinic: accountAt(actors.clinic.index).address,
+};
 
-const amsd = wallet(actors.amsd.index);
-const centre = wallet(actors.centre.index);
-const chu = wallet(actors.chu.index);
-const clinic = wallet(actors.clinic.index);
-const outsider = wallet(actors.outsider.index);
+let centre: InstitutionServer;
+let chu: InstitutionServer;
+let clinic: InstitutionServer;
 
-// ------------------------------------------------------------------ deterministic randomness
+// ------------------------------------------------------------------ deterministic choices
 
 function mulberry32(seed: number) {
   let a = seed;
@@ -70,14 +68,8 @@ function mulberry32(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+// Unit IDs now come from the centre's server; the seed only drives who does what.
 const random = mulberry32(scenario.seed);
-
-/** A real deployment would use a cryptographic random source; a seed keeps runs repeatable. */
-function randomUnitId(): Hex {
-  let hex = "0x";
-  for (let i = 0; i < 32; i++) hex += Math.floor(random() * 256).toString(16).padStart(2, "0");
-  return hex as Hex;
-}
 
 function pickWeighted(weights: number[]): number {
   let r = random() * weights.reduce((a, b) => a + b, 0);
@@ -110,22 +102,11 @@ interface LocalUnit {
 
 const units = new Map<Hex, LocalUnit>();
 const examples: Record<string, Hex> = {};
-let contract: Address;
-
-async function send(from: WalletClient & { address: Address }, functionName: string, args: unknown[]) {
-  await from.writeContract({
-    address: contract,
-    abi,
-    functionName,
-    args,
-    account: from.account!,
-    chain: foundry,
-  });
-}
+let fakeRefs = 0;
+const fakeRef = (prefix: string) => `${prefix}-FAKE-${String(++fakeRefs).padStart(5, "0")}`;
 
 async function now(): Promise<number> {
-  const block = await publicClient.getBlock();
-  return Number(block.timestamp);
+  return Number((await publicClient.getBlock()).timestamp);
 }
 
 // ------------------------------------------------------------------ daily steps
@@ -134,16 +115,26 @@ async function collectDonations(today: number): Promise<LocalUnit[]> {
   const collected: LocalUnit[] = [];
   for (let d = 0; d < scenario.donationsPerDay; d++) {
     const group = pickWeighted(bloodGroupWeights);
+    const donorRef = fakeRef("DONOR");
     const components: ComponentId[] = [Component.RedCells];
     if (random() < scenario.plasmaShare) components.push(Component.Plasma);
     if (random() < scenario.plateletShare) components.push(Component.Platelets);
 
     for (const component of components) {
-      const id = randomUnitId();
-      const expiresAt = today + shelfLife[component];
-      await send(centre, "collect", [id, component, group, BigInt(expiresAt)]);
-      const unit: LocalUnit = { id, component, expiresAt, holder: centre.address, open: true };
-      units.set(id, unit);
+      const { unitId } = await post(centre, "/units", {
+        component: componentNames[component],
+        bloodGroup: bloodGroupNames[group],
+        donorRef,
+      });
+      // The server sets expiry from chain time a moment later; this local copy is close enough.
+      const unit: LocalUnit = {
+        id: unitId,
+        component,
+        expiresAt: today + shelfLife[component],
+        holder: address.centre,
+        open: true,
+      };
+      units.set(unit.id, unit);
       collected.push(unit);
     }
   }
@@ -153,9 +144,9 @@ async function collectDonations(today: number): Promise<LocalUnit[]> {
 async function ship(collected: LocalUnit[]) {
   for (const unit of collected) {
     if (unit.component === Component.Plasma && random() >= scenario.plasmaShippedShare) continue;
-    const to = random() < scenario.chuShare ? chu : clinic;
-    await send(centre, "dispatch", [unit.id, to.address]);
-    unit.inTransitTo = to.address;
+    const to = random() < scenario.chuShare ? address.chu : address.clinic;
+    await post(centre, `/units/${unit.id}/dispatch`, { to });
+    unit.inTransitTo = to;
   }
 }
 
@@ -163,24 +154,24 @@ async function ship(collected: LocalUnit[]) {
 async function receive(day: number) {
   for (const unit of units.values()) {
     if (!unit.inTransitTo || unit.stuck) continue;
-    if (unit.inTransitTo === chu.address) {
+    if (unit.inTransitTo === address.chu) {
       if (random() < scenario.chuRejectRate) {
-        await send(chu, "rejectDelivery", [unit.id]);
+        await post(chu, `/units/${unit.id}/rejection`);
         unit.returned = true;
         examples.rejectedByChu ??= unit.id;
       } else {
-        await send(chu, "confirmReceipt", [unit.id]);
-        unit.holder = chu.address;
+        await post(chu, `/units/${unit.id}/receipt`);
+        unit.holder = address.chu;
       }
       unit.inTransitTo = undefined;
-    } else if (unit.inTransitTo === clinic.address) {
+    } else if (unit.inTransitTo === address.clinic) {
       if (random() < scenario.clinicUnsignedShare) {
         unit.stuck = true;
         examples.unsignedAtClinic ??= unit.id;
         continue;
       }
-      await send(clinic, "confirmReceipt", [unit.id]);
-      unit.holder = clinic.address;
+      await post(clinic, `/units/${unit.id}/receipt`);
+      unit.holder = address.clinic;
       unit.inTransitTo = undefined;
       const r = random();
       const fate: Fate =
@@ -197,17 +188,17 @@ async function receive(day: number) {
 /** The CHU uses what it holds, and discards expired units honestly. */
 async function chuDay(today: number) {
   for (const unit of units.values()) {
-    if (!unit.open || unit.holder !== chu.address) continue;
+    if (!unit.open || unit.holder !== address.chu) continue;
     if (today >= unit.expiresAt) {
-      await send(chu, "discard", [unit.id, DiscardReason.Expired]);
+      await post(chu, `/units/${unit.id}/discard`, { reason: "Expired" });
       unit.open = false;
       examples.expiredAtChu ??= unit.id;
     } else if (random() < scenario.chuDailyUse[unit.component]) {
-      await send(chu, "transfuse", [unit.id]);
+      await post(chu, `/units/${unit.id}/transfusion`, { patientFileRef: fakeRef("PATIENT") });
       unit.open = false;
       examples.transfusedAtChu ??= unit.id;
     } else if (random() < scenario.chuDamagedRate) {
-      await send(chu, "discard", [unit.id, DiscardReason.Damaged]);
+      await post(chu, `/units/${unit.id}/discard`, { reason: "Damaged" });
       unit.open = false;
     }
   }
@@ -219,14 +210,14 @@ async function chuDay(today: number) {
  */
 async function clinicDay(day: number) {
   for (const unit of units.values()) {
-    if (!unit.open || unit.holder !== clinic.address || !unit.clinicPlan) continue;
+    if (!unit.open || unit.holder !== address.clinic || !unit.clinicPlan) continue;
     const { fate, day: planned } = unit.clinicPlan;
     if (planned > day) continue;
     if (fate === "transfuse") {
-      await send(clinic, "transfuse", [unit.id]);
+      await post(clinic, `/units/${unit.id}/transfusion`, { patientFileRef: fakeRef("PATIENT") });
       unit.open = false;
     } else if (fate === "damaged") {
-      await send(clinic, "discard", [unit.id, DiscardReason.Damaged]);
+      await post(clinic, `/units/${unit.id}/discard`, { reason: "Damaged" });
       unit.open = false;
       examples.damagedAtClinic ??= unit.id;
     } else {
@@ -239,12 +230,12 @@ async function clinicDay(day: number) {
 /** The centre discards refused deliveries and units that expired in its own fridge. */
 async function centreDay(today: number) {
   for (const unit of units.values()) {
-    if (!unit.open || unit.inTransitTo || unit.holder !== centre.address) continue;
+    if (!unit.open || unit.inTransitTo || unit.holder !== address.centre) continue;
     if (unit.returned) {
-      await send(centre, "discard", [unit.id, DiscardReason.Damaged]);
+      await post(centre, `/units/${unit.id}/discard`, { reason: "Damaged" });
       unit.open = false;
     } else if (today >= unit.expiresAt) {
-      await send(centre, "discard", [unit.id, DiscardReason.Expired]);
+      await post(centre, `/units/${unit.id}/discard`, { reason: "Expired" });
       unit.open = false;
     }
   }
@@ -252,61 +243,98 @@ async function centreDay(today: number) {
 
 // ------------------------------------------------------------------ cheating attempts
 
-async function expectRejected(label: string, from: WalletClient & { address: Address }, fn: string, args: unknown[]) {
-  try {
-    await publicClient.simulateContract({ address: contract, abi, functionName: fn, args, account: from.account! });
+/** Sends a step that should be refused, and prints the server's answer. */
+async function expectRefused(label: string, server: InstitutionServer, path: string, body: object = {}) {
+  const r = await call(server, path, body);
+  if (r.ok) {
     console.log(`  !! accepted (unexpected): ${label}`);
     process.exitCode = 1;
-  } catch (err) {
-    const revert = err instanceof BaseError ? err.walk((e) => e instanceof ContractFunctionRevertedError) : null;
-    const reason = revert instanceof ContractFunctionRevertedError ? revert.data?.errorName : String(err);
-    console.log(`  rejected  ${label}  ->  ${reason}`);
+  } else {
+    console.log(`  refused   ${label}  ->  ${r.status} ${r.data.error}`);
   }
 }
 
 async function tryToCheat(today: number) {
-  console.log(`\nDay ${scenario.cheatDay}: direct attempts to rewrite the record`);
-  const atClinic = [...units.values()].find((u) => u.open && u.holder === clinic.address && today < u.expiresAt);
-  const atChu = [...units.values()].find((u) => u.open && u.holder === chu.address);
+  console.log(`\nDay ${scenario.cheatDay}: attempts to rewrite the record`);
+  const atClinic = [...units.values()].find((u) => u.open && u.holder === address.clinic && today < u.expiresAt);
+  const atChu = [...units.values()].find((u) => u.open && u.holder === address.chu);
   const unsigned = [...units.values()].find((u) => u.stuck);
   if (atClinic) {
-    await expectRejected("clinic marks a fresh unit as expired", clinic, "discard", [atClinic.id, DiscardReason.Expired]);
-    await expectRejected("clinic sends a unit to an unregistered buyer", clinic, "dispatch", [atClinic.id, outsider.address]);
+    await expectRefused("clinic marks a fresh unit as expired", clinic, `/units/${atClinic.id}/discard`, {
+      reason: "Expired",
+    });
+    await expectRefused("clinic sends a unit to an unregistered buyer", clinic, `/units/${atClinic.id}/dispatch`, {
+      to: outsider.address,
+    });
   }
   if (atChu) {
-    await expectRejected("clinic claims a transfusion of a CHU unit", clinic, "transfuse", [atChu.id]);
+    await expectRefused("clinic claims a transfusion of a CHU unit", clinic, `/units/${atChu.id}/transfusion`, {
+      patientFileRef: fakeRef("PATIENT"),
+    });
   }
   if (unsigned) {
-    await expectRejected("clinic transfuses a unit it never signed for", clinic, "transfuse", [unsigned.id]);
-    await expectRejected("CHU signs for a delivery addressed to the clinic", chu, "confirmReceipt", [unsigned.id]);
+    await expectRefused("clinic transfuses a unit it never signed for", clinic, `/units/${unsigned.id}/transfusion`, {
+      patientFileRef: fakeRef("PATIENT"),
+    });
+    await expectRefused("CHU signs for a delivery addressed to the clinic", chu, `/units/${unsigned.id}/receipt`);
   }
-  await expectRejected("outsider registers a fake bag", outsider, "collect", [
-    randomUnitId(),
-    Component.RedCells,
-    0,
-    BigInt(today + shelfLife[Component.RedCells]),
-  ]);
+
+  // The outsider has no institution server, so it calls the contract directly.
+  try {
+    await publicClient.simulateContract({
+      address: contractAddress,
+      abi,
+      functionName: "collect",
+      args: [`0x${"ab".repeat(32)}`, Component.RedCells, 0, BigInt(today + shelfLife[Component.RedCells])],
+      account: outsider,
+    });
+    console.log("  !! accepted (unexpected): outsider registers a fake bag");
+    process.exitCode = 1;
+  } catch (err) {
+    const revert = err instanceof BaseError ? err.walk((e) => e instanceof ContractFunctionRevertedError) : null;
+    const reason = revert instanceof ContractFunctionRevertedError ? revert.data?.errorName : String(err);
+    console.log(`  refused   outsider registers a fake bag  ->  ${reason}`);
+  }
   console.log();
 }
 
 // ------------------------------------------------------------------ main
+
+let contractAddress: Address;
+
+function writeDeployment(chainId: number, deployBlock: number) {
+  const deployment = { chainId, rpcUrl: RPC_URL, address: contractAddress, deployBlock, examples };
+  mkdirSync(dirname(deploymentFile), { recursive: true });
+  writeFileSync(deploymentFile, JSON.stringify(deployment, null, 2) + "\n");
+}
 
 async function main() {
   const chainId = await publicClient.getChainId().catch(() => {
     throw new Error(`No chain at ${RPC_URL}. Start anvil first.`);
   });
 
-  const hash = await amsd.deployContract({ abi, bytecode: artifact.bytecode.object, account: amsd.account!, chain: foundry });
+  const hash = await amsd.deployContract({ abi, bytecode: artifact.bytecode.object });
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
-  contract = receipt.contractAddress!;
-  console.log(`BloodLedger deployed at ${contract} (block ${receipt.blockNumber})`);
+  contractAddress = receipt.contractAddress!;
+  console.log(`BloodLedger deployed at ${contractAddress} (block ${receipt.blockNumber})`);
 
   for (const key of ["centre", "chu", "clinic"] as const) {
     const actor = actors[key];
-    const account = { centre, chu, clinic }[key];
-    await send(amsd, "registerInstitution", [account.address, actor.role, actor.name]);
-    console.log(`  registered ${actor.name} -> ${account.address}`);
+    await amsd.writeContract({
+      address: contractAddress,
+      abi,
+      functionName: "registerInstitution",
+      args: [address[key], actor.role, actor.name],
+    });
+    console.log(`  registered ${actor.name} -> ${address[key]}`);
   }
+
+  // The servers read the contract address from this file when they start.
+  writeDeployment(chainId, Number(receipt.blockNumber));
+  centre = await startServer("centre", 4001, actors.centre.name);
+  chu = await startServer("chu", 4002, actors.chu.name);
+  clinic = await startServer("clinic", 4003, actors.clinic.name);
+  console.log("  institution servers running on ports 4001-4003\n");
 
   for (let day = 1; day <= scenario.days; day++) {
     const today = await now();
@@ -323,23 +351,17 @@ async function main() {
     await testClient.mine({ blocks: 1 });
   }
 
-  const deployment = {
-    chainId,
-    rpcUrl: RPC_URL,
-    address: contract,
-    deployBlock: Number(receipt.blockNumber),
-    examples,
-  };
-  const out = resolve(here, "../../portal/public/deployment.json");
-  mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, JSON.stringify(deployment, null, 2) + "\n");
-
+  writeDeployment(chainId, Number(receipt.blockNumber));
   console.log("\nExample unit IDs to look up in the portal:");
   for (const [label, id] of Object.entries(examples)) console.log(`  ${label.padEnd(18)} ${id}`);
-  console.log(`\nWrote ${out}`);
+  console.log(`\nWrote ${deploymentFile}`);
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    for (const server of [centre, chu, clinic]) server?.process.kill();
+  });
