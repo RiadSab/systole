@@ -5,3 +5,5 @@ contracts/cache/
 contracts/broadcast/
 portal/public/deployment.json
 .env
+AGENTS.md
+DECISIONS.md
