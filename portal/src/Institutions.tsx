@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { Address, Hex } from "viem";
 import { DISCARD_EXPIRED, isOverdue, isStuck, roleNames, shortId, type Ledger } from "./ledger";
+import { unitHref } from "./route";
 
 const DAY = 86_400;
 const USAGE_WINDOW_DAYS = 14;
@@ -78,7 +79,7 @@ function stockDays(row: Row) {
   return perDay === 0 ? (row.inStock > 0 ? "∞" : "–") : `${Math.round(row.inStock / perDay)} d`;
 }
 
-export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (id: Hex) => void }) {
+export function Institutions({ ledger }: { ledger: Ledger }) {
   const rows = useMemo(() => buildRows(ledger), [ledger]);
   const [open, setOpen] = useState<{ address: Address; list: "overdue" | "unsigned" } | null>(null);
   const toggle = (address: Address, list: "overdue" | "unsigned") =>
@@ -148,9 +149,9 @@ export function Institutions({ ledger, onLookUp }: { ledger: Ledger; onLookUp: (
           </h3>
           <div className="examples">
             {openRow[open.list].map((id) => (
-                <button key={id} className="chip mono" type="button" onClick={() => onLookUp(id)}>
+                <a key={id} className="chip mono" href={unitHref(id)}>
                   {shortId(id)}
-                </button>
+                </a>
               ))}
           </div>
         </div>

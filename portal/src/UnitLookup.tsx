@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import type { Hex } from "viem";
 import {
   bloodGroupNames,
   daysBetween,
@@ -14,6 +13,7 @@ import {
   type Step,
   type Unit,
 } from "./ledger";
+import { unitHref } from "./route";
 
 const exampleLabels: Record<string, string> = {
   transfusedAtChu: "Transfused",
@@ -24,19 +24,14 @@ const exampleLabels: Record<string, string> = {
   unsignedAtClinic: "Never signed for",
 };
 
-export function UnitLookup({ ledger, query, onQuery }: { ledger: Ledger; query: string; onQuery: (q: string) => void }) {
+export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string }) {
   const [draft, setDraft] = useState(query);
   const id = normaliseUnitId(query);
   const unit = id ? ledger.units.get(id) : undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    onQuery(draft);
-  }
-
-  function pick(example: Hex) {
-    setDraft(example);
-    onQuery(example);
+    window.location.hash = draft.trim() ? unitHref(draft.trim()) : "#/";
   }
 
   return (
@@ -57,9 +52,9 @@ export function UnitLookup({ ledger, query, onQuery }: { ledger: Ledger; query: 
       <div className="examples">
         <span className="muted">Examples from the simulation:</span>
         {Object.entries(ledger.deployment.examples).map(([label, example]) => (
-          <button key={label} className="chip" type="button" onClick={() => pick(example)}>
+          <a key={label} className="chip" href={unitHref(example)}>
             {exampleLabels[label] ?? label}
-          </button>
+          </a>
         ))}
       </div>
 

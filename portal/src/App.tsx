@@ -1,62 +1,50 @@
-import { useCallback, useEffect, useState } from "react";
-import { formatDate, loadLedger, type Ledger } from "./ledger";
+import { useEffect, useState } from "react";
+import { About } from "./About";
 import { Institutions } from "./Institutions";
+import { loadLedger, type Ledger } from "./ledger";
+import { useRoute, type Route } from "./route";
 import { UnitLookup } from "./UnitLookup";
 
-/** The unit being viewed lives in the URL (#unit=0x…), so a receipt QR code can link straight to it. */
-function readHash() {
-  return new URLSearchParams(window.location.hash.slice(1)).get("unit") ?? "";
-}
+const pages: { page: Route["page"]; href: string; label: string }[] = [
+  { page: "check", href: "#/", label: "Check a unit" },
+  { page: "institutions", href: "#/institutions", label: "Institutions" },
+  { page: "about", href: "#/about", label: "How it works" },
+];
 
 export function App() {
+  const route = useRoute();
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [query, setQuery] = useState(readHash);
 
   useEffect(() => {
     loadLedger().then(setLedger, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  useEffect(() => {
-    const onHash = () => setQuery(readHash());
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-
-  const lookUp = useCallback((q: string) => {
-    window.location.hash = q ? `unit=${q.trim()}` : "";
-    setQuery(q.trim());
-  }, []);
-
   return (
     <main>
       <header>
-        <h1>Systole</h1>
+        <a className="brand" href="#/">
+          <h1>Systole</h1>
+        </a>
         <p className="muted">
           The public record of every blood unit, signed by the institution that held it. Simulation of the
           Casablanca-Settat region; the clinic is fictional.
         </p>
+        <nav>
+          {pages.map((p) => (
+            <a key={p.page} href={p.href} aria-current={route.page === p.page ? "page" : undefined}>
+              {p.label}
+            </a>
+          ))}
+        </nav>
       </header>
 
       {error && <p className="alert">Could not read the ledger: {error}</p>}
       {!ledger && !error && <p className="muted">Reading the ledger from the chain…</p>}
 
-      {ledger && (
-        <>
-          <p className="muted small">
-            {ledger.units.size} units · chain time {formatDate(ledger.now)} · block {ledger.latestBlock.toString()} ·
-            contract {ledger.deployment.address}
-          </p>
-          <UnitLookup key={query} ledger={ledger} query={query} onQuery={lookUp} />
-          <Institutions
-            ledger={ledger}
-            onLookUp={(id) => {
-              lookUp(id);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          />
-        </>
-      )}
+      {ledger && route.page === "check" && <UnitLookup key={route.unit} ledger={ledger} query={route.unit} />}
+      {ledger && route.page === "institutions" && <Institutions ledger={ledger} />}
+      {ledger && route.page === "about" && <About ledger={ledger} />}
     </main>
   );
 }
