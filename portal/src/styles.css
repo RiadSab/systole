@@ -222,3 +222,7 @@ button.link { background: none; color: inherit; padding: 0; text-decoration: und
   white-space: nowrap;
 }
 .tooltip strong { display: block; margin-bottom: 2px; }
+
+button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.scanner { display: grid; gap: 8px; justify-items: start; margin: 0 0 12px; }
+.scanner video { width: 100%; max-width: 420px; border-radius: 8px; background: #000; }

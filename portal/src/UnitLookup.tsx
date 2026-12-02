@@ -16,6 +16,7 @@ import {
   type Unit,
 } from "./ledger";
 import { unitHref } from "./route";
+import { Scanner } from "./Scanner";
 
 const exampleLabels: Record<string, string> = {
   transfusedAtChu: "Transfused",
@@ -43,12 +44,22 @@ interface Answer {
 
 export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string }) {
   const [draft, setDraft] = useState(query);
+  const [scanning, setScanning] = useState(false);
+  const [notSystole, setNotSystole] = useState(false);
   const id = normaliseUnitId(query);
   const unit = id ? ledger.units.get(id) : undefined;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     window.location.hash = draft.trim() ? unitHref(draft.trim()) : "#/";
+  }
+
+  /** A receipt QR code holds a portal link; a bag label may hold the bare ID. Either way, find the ID. */
+  function scanned(text: string) {
+    const found = text.match(/0x[0-9a-fA-F]{64}/);
+    setScanning(false);
+    setNotSystole(!found);
+    if (found) window.location.hash = unitHref(found[0]);
   }
 
   return (
@@ -64,7 +75,12 @@ export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string })
           aria-label="Unit ID"
         />
         <button type="submit">Check</button>
+        <button type="button" className="secondary" onClick={() => setScanning(!scanning)}>
+          Scan
+        </button>
       </form>
+      {scanning && <Scanner onFound={scanned} onClose={() => setScanning(false)} />}
+      {notSystole && <p className="alert">This QR code does not contain a Systole unit ID.</p>}
 
       <div className="examples">
         <span className="muted">Examples from the simulation:</span>
