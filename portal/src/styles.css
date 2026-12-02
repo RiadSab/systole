@@ -146,3 +146,20 @@ button.link { background: none; color: inherit; padding: 0; text-decoration: und
 .details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 12px 0 0; }
 .details dt { color: var(--muted); }
 .details dd { margin: 0; overflow-wrap: anywhere; }
+
+.headline {
+  margin: 16px 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--muted);
+}
+.headline p { margin: 0; font-size: 17px; font-weight: 600; }
+.headline .detail { margin-top: 6px; font-size: 15px; font-weight: 400; }
+.headline.ok { border-inline-start-color: var(--ok); }
+.headline.ok p:first-child { color: var(--ok); }
+.headline.warn { background: var(--warn-bg); color: var(--warn-text); border-color: transparent; border-inline-start-color: var(--warn-text); }
+
+.proof { margin-top: 8px; }
+.proof summary { cursor: pointer; font-weight: 600; }
+.proof td.mono { text-align: start; }

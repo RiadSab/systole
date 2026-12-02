@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import {
   bloodGroupNames,
-  daysBetween,
   componentNames,
+  daysBetween,
+  DISCARD_EXPIRED,
   discardReasonNames,
   formatDate,
+  formatDateTime,
   institutionName,
   isOverdue,
   isStuck,
@@ -23,6 +25,21 @@ const exampleLabels: Record<string, string> = {
   rejectedByChu: "Refused on delivery",
   unsignedAtClinic: "Never signed for",
 };
+
+const stepLabels: Record<Step["kind"], string> = {
+  collected: "Collected",
+  dispatched: "Dispatched",
+  received: "Signed for",
+  rejected: "Refused",
+  transfused: "Transfused",
+  discarded: "Discarded",
+};
+
+interface Answer {
+  tone: "ok" | "neutral" | "warn";
+  text: string;
+  detail?: string;
+}
 
 export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string }) {
   const [draft, setDraft] = useState(query);
@@ -60,64 +77,124 @@ export function UnitLookup({ ledger, query }: { ledger: Ledger; query: string })
 
       {query && !id && <p className="alert">That is not a valid unit ID (it should be 64 hexadecimal characters).</p>}
       {id && !unit && (
-        <p className="alert">
-          This ID is not on the ledger. No registered blood centre recorded a unit with this label, so a bag carrying
-          it did not come from the public blood system.
-        </p>
+        <Headline
+          answer={{
+            tone: "warn",
+            text: "Warning: this ID is not on the ledger.",
+            detail:
+              "No registered blood centre recorded a unit with this ID, so a bag carrying it did not come from the public blood system.",
+          }}
+        />
       )}
       {unit && <UnitHistory ledger={ledger} unit={unit} />}
     </section>
   );
 }
 
+function Headline({ answer }: { answer: Answer }) {
+  return (
+    <div className={`headline ${answer.tone}`} role={answer.tone === "warn" ? "alert" : undefined}>
+      <p>
+        <span aria-hidden="true">{answer.tone === "warn" ? "⚠ " : answer.tone === "ok" ? "✓ " : ""}</span>
+        {answer.text}
+      </p>
+      {answer.detail && <p className="detail">{answer.detail}</p>}
+    </div>
+  );
+}
+
 function UnitHistory({ ledger, unit }: { ledger: Ledger; unit: Unit }) {
-  const overdue = isOverdue(unit, ledger.now);
-  const stuck = isStuck(unit, ledger.now);
   return (
     <div className="history">
+      <Headline answer={answerFor(ledger, unit)} />
+
       <div className="facts">
         <span className="badge">{bloodGroupNames[unit.bloodGroup]}</span>
         <span>{componentNames[unit.component]}</span>
         <span className="muted">expires {formatDate(unit.expiresAt)}</span>
-        <StatusBadge ledger={ledger} unit={unit} overdue={overdue} stuck={stuck} />
       </div>
 
       <ol className="timeline">
         {unit.steps.map((step, i) => (
           <li key={i}>
-            <time>{formatDate(step.at)}</time>
+            <time>{formatDateTime(step.at)}</time>
             <span>{describe(ledger, step)}</span>
-            <span className="muted block">block {step.block.toString()}</span>
           </li>
         ))}
       </ol>
 
-      {stuck && (
-        <p className="alert">
-          {institutionName(ledger, unit.holder)} dispatched this unit to {institutionName(ledger, unit.recipient!)} on{" "}
-          {formatDate(unit.dispatchedAt!)}, and it has not been signed for or refused in{" "}
-          {daysBetween(unit.dispatchedAt!, ledger.now)} days. Either the delivery never arrived, or it was taken in
-          without being recorded.
+      <details className="proof">
+        <summary>Proof on the chain</summary>
+        <p className="muted">
+          Each step is a transaction signed by the institution named in it, stored in contract{" "}
+          <span className="mono">{ledger.deployment.address}</span>. Anyone can look these up on a node: see{" "}
+          <a href="#/about">How it works</a>.
         </p>
-      )}
-      {overdue && (
-        <p className="alert">
-          This unit expired on {formatDate(unit.expiresAt)} while held by {institutionName(ledger, unit.holder)}, and
-          no transfusion or discard was ever recorded. Its whereabouts are unaccounted for.
-        </p>
-      )}
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Step</th>
+                <th>Block</th>
+                <th>Transaction</th>
+              </tr>
+            </thead>
+            <tbody>
+              {unit.steps.map((step, i) => (
+                <tr key={i}>
+                  <td>{stepLabels[step.kind]}</td>
+                  <td>{step.block.toString()}</td>
+                  <td className="mono">{step.tx}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
     </div>
   );
 }
 
-function StatusBadge({ ledger, unit, overdue, stuck }: { ledger: Ledger; unit: Unit; overdue: boolean; stuck: boolean }) {
-  if (overdue) return <span className="status warn">Unaccounted for</span>;
-  if (stuck) return <span className="status warn">Never signed for</span>;
-  if (unit.status === "in-transit")
-    return <span className="status">In transit to {institutionName(ledger, unit.recipient!)}</span>;
-  if (unit.status === "available") return <span className="status">In stock</span>;
-  if (unit.status === "transfused") return <span className="status ok">Transfused</span>;
-  return <span className="status">Discarded</span>;
+/** One sentence that answers "what happened to this unit?", before the details. */
+function answerFor(ledger: Ledger, unit: Unit): Answer {
+  const name = (a: Parameters<typeof institutionName>[1]) => institutionName(ledger, a);
+  const last = unit.steps[unit.steps.length - 1];
+
+  if (isOverdue(unit, ledger.now)) {
+    return {
+      tone: "warn",
+      text: `Warning: this unit expired on ${formatDate(unit.expiresAt)} at ${name(unit.holder)}, and nothing has been recorded since.`,
+      detail: "No transfusion or discard was ever recorded, so where the unit went is unaccounted for.",
+    };
+  }
+  if (isStuck(unit, ledger.now)) {
+    return {
+      tone: "warn",
+      text: `Warning: ${name(unit.recipient!)} never signed for this unit.`,
+      detail: `${name(unit.holder)} dispatched it on ${formatDate(unit.dispatchedAt!)}, ${daysBetween(unit.dispatchedAt!, ledger.now)} days ago, and it has been neither signed for nor refused. Either the delivery never arrived, or it was taken in without being recorded.`,
+    };
+  }
+  if (last.kind === "transfused") {
+    return { tone: "ok", text: `This unit was transfused at ${name(last.by)} on ${formatDate(last.at)}.` };
+  }
+  if (last.kind === "discarded") {
+    return last.reason === DISCARD_EXPIRED
+      ? { tone: "neutral", text: `This unit expired and was discarded by ${name(last.by)} on ${formatDate(last.at)}.` }
+      : {
+          tone: "neutral",
+          text: `This unit was discarded by ${name(last.by)} on ${formatDate(last.at)}: ${discardReasonNames[last.reason].toLowerCase()}.`,
+        };
+  }
+  if (unit.status === "in-transit") {
+    return {
+      tone: "neutral",
+      text: `This unit is on its way from ${name(unit.holder)} to ${name(unit.recipient!)}. It was dispatched on ${formatDate(unit.dispatchedAt!)}.`,
+    };
+  }
+  return {
+    tone: "neutral",
+    text: `This unit is in stock at ${name(unit.holder)} and can be used until ${formatDate(unit.expiresAt)}.`,
+  };
 }
 
 function describe(ledger: Ledger, step: Step) {

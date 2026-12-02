@@ -185,6 +185,16 @@ export function formatDate(seconds: number) {
   return new Date(seconds * 1000).toLocaleDateString("fr-MA", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+export function formatDateTime(seconds: number) {
+  return new Date(seconds * 1000).toLocaleString("fr-MA", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function shortId(id: Hex) {
   return `${id.slice(0, 10)}…${id.slice(-6)}`;
 }
