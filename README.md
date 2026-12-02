@@ -77,8 +77,22 @@ Then start the portal:
 cd portal && npm install && npm run dev
 ```
 
-Open http://localhost:5173 to look up a unit (examples are offered) and compare
-institutions. A unit can also be linked directly as `#unit=0x…`.
+Open http://localhost:5173. The portal has three pages:
+
+- **Check a unit**: type or scan (phone camera) a unit ID and get one sentence saying what
+  happened to it, its timeline, and a "Proof on the chain" section with each step's block and
+  transaction. A warning says what the citizen can do about it. Demo units from the
+  simulation are offered. A unit links directly as `#/unit/0x…`, which is what receipt QR
+  codes open.
+- **Institutions**: a summary of which institutions show warning signs, the table (cards on
+  a phone), and what each warning sign means. Each institution has its own page
+  (`#/institution/0x…`) with week-by-week charts of its write-off rate against its peers,
+  and of units received against units transfused.
+- **How it works**: what the record proves and does not, and the contract, node and blocks
+  to check it yourself.
+
+The portal is in Arabic (right to left), French and English; the choice is remembered in the
+browser. The camera needs a secure origin, so scanning works on `localhost` or over HTTPS.
 
 ## Institution servers
 
@@ -116,10 +130,12 @@ Every request needs `Authorization: Bearer <token>`.
 | `GET /inbox` | | deliveries waiting for this institution's signature |
 | `GET /stock` | | units this institution holds |
 | `GET /actions` | | latest 50 audit log entries |
+| `GET /units/:id/donation-receipt` | | printable donor receipt (HTML) with a QR code to the portal |
 
 Components: `RedCells`, `Platelets`, `Plasma`. Blood groups: `O+`, `O-`, `A+`, `A-`, `B+`,
 `B-`, `AB+`, `AB-`. Discard reasons: `Expired`, `Damaged`, `FailedTest`, `Other`.
 Contract errors come back as `{ "error": "<name>" }` with 403, 404, 409 or 422.
+Receipt QR codes link to `PORTAL_URL` (default `http://localhost:5173`).
 
 ## Tests
 
@@ -130,5 +146,5 @@ cd contracts && forge test
 ## Not built yet
 
 Two-person discards, a separate lab role, recalls, private
-record commitments for inspectors, QR receipts, institution servers with per-staff login,
+record commitments for inspectors, institution servers with per-staff login,
 a multisig registry, and deployment to a testnet or consortium chain.
