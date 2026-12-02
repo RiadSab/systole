@@ -1,0 +1,21 @@
+{
+  "name": "systole-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "centre": "tsx --env-file=env/centre.env src/index.ts",
+    "chu": "tsx --env-file=env/chu.env src/index.ts",
+    "clinic": "tsx --env-file=env/clinic.env src/index.ts"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "mongodb": "7.9.0",
+    "viem": "2.57.17"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.19.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3"
+  }
+}
