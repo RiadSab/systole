@@ -19,7 +19,8 @@ export const abi = JSON.parse(readFileSync(artifactFile, "utf8")).abi as Abi;
 export const account = privateKeyToAccount(config.privateKey);
 
 const transport = http(config.rpcUrl);
-export const publicClient = createPublicClient({ chain: foundry, transport, pollingInterval: 250 });
+// Anvil mines a few ms after returning the hash, so a short interval keeps each receipt wait short.
+export const publicClient = createPublicClient({ chain: foundry, transport, pollingInterval: 20 });
 const walletClient = createWalletClient({ account, chain: foundry, transport });
 
 const contract = { address: config.contractAddress, abi };
