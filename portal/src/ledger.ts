@@ -35,13 +35,20 @@ export interface Institution {
   role: number;
 }
 
+/** Where a step sits on the chain: its time, block and transaction. */
+interface Proof {
+  at: number;
+  block: bigint;
+  tx: Hex;
+}
+
 export type Step =
-  | { kind: "collected"; at: number; block: bigint; by: Address }
-  | { kind: "dispatched"; at: number; block: bigint; from: Address; to: Address }
-  | { kind: "received"; at: number; block: bigint; from: Address; to: Address }
-  | { kind: "rejected"; at: number; block: bigint; from: Address; to: Address }
-  | { kind: "transfused"; at: number; block: bigint; by: Address }
-  | { kind: "discarded"; at: number; block: bigint; by: Address; reason: number };
+  | (Proof & { kind: "collected"; by: Address })
+  | (Proof & { kind: "dispatched"; from: Address; to: Address })
+  | (Proof & { kind: "received"; from: Address; to: Address })
+  | (Proof & { kind: "rejected"; from: Address; to: Address })
+  | (Proof & { kind: "transfused"; by: Address })
+  | (Proof & { kind: "discarded"; by: Address; reason: number });
 
 export interface Unit {
   id: Hex;
@@ -90,6 +97,7 @@ export async function loadLedger(): Promise<Ledger> {
   // Logs arrive in chain order, so replaying them rebuilds the current state.
   for (const log of logs) {
     const block = log.blockNumber;
+    const tx = log.transactionHash;
     switch (log.eventName) {
       case "InstitutionRegistered": {
         const { institution, role, name } = log.args;
@@ -106,7 +114,7 @@ export async function loadLedger(): Promise<Ledger> {
           expiresAt: Number(a.expiresAt),
           holder: key(a.centre!),
           status: "available",
-          steps: [{ kind: "collected", at: Number(a.at), block, by: key(a.centre!) }],
+          steps: [{ kind: "collected", at: Number(a.at), block, tx, by: key(a.centre!) }],
         });
         break;
       }
@@ -115,7 +123,7 @@ export async function loadLedger(): Promise<Ledger> {
       case "Rejected": {
         const a = log.args;
         const unit = units.get(key(a.unitId!))!;
-        const step = { at: Number(a.at), block, from: key(a.from!), to: key(a.to!) };
+        const step = { at: Number(a.at), block, tx, from: key(a.from!), to: key(a.to!) };
         if (log.eventName === "Dispatched") {
           unit.status = "in-transit";
           unit.recipient = step.to;
@@ -134,14 +142,14 @@ export async function loadLedger(): Promise<Ledger> {
         const a = log.args;
         const unit = units.get(key(a.unitId!))!;
         unit.status = "transfused";
-        unit.steps.push({ kind: "transfused", at: Number(a.at), block, by: key(a.hospital!) });
+        unit.steps.push({ kind: "transfused", at: Number(a.at), block, tx, by: key(a.hospital!) });
         break;
       }
       case "Discarded": {
         const a = log.args;
         const unit = units.get(key(a.unitId!))!;
         unit.status = "discarded";
-        unit.steps.push({ kind: "discarded", at: Number(a.at), block, by: key(a.holder!), reason: a.reason! });
+        unit.steps.push({ kind: "discarded", at: Number(a.at), block, tx, by: key(a.holder!), reason: a.reason! });
         break;
       }
     }
